@@ -94,7 +94,7 @@ export default function Sidebar({ open, onClose, collapsed, onToggleCollapse }) 
                 <NavLink
                   key={l.to}
                   to={l.to}
-                  end={l.to === "/dashboard"}
+                  end
                   onClick={onClose}
                   title={collapsed ? l.label : undefined}
                   className={({ isActive }) =>
@@ -160,12 +160,27 @@ export default function Sidebar({ open, onClose, collapsed, onToggleCollapse }) 
                 Workspace
               </p>
               <div className="space-y-1">
-                <button className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-900 transition">
+                <NavLink
+                  to="/settings"
+                  end
+                  onClick={onClose}
+                  className={({ isActive }) =>
+                    `w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
+                      isActive
+                        ? "bg-[#0f172a] text-white shadow-sm"
+                        : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+                    }`
+                  }
+                >
                   <FiSettings size={17} /> Settings
-                </button>
-                <button className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-900 transition">
+                </NavLink>
+                <NavLink
+                  to="/settings#faq-block"
+                  onClick={onClose}
+                  className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-900 transition"
+                >
                   <FiHelpCircle size={17} /> Help &amp; Support
-                </button>
+                </NavLink>
               </div>
             </>
           )}

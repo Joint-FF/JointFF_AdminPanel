@@ -12,7 +12,7 @@ const members = [
   },
   {
     memberId: "MBR-002",
-    name: "Hammad Mustafa",
+    name: "JFF Mustafa",
     fatherName: "Imran Mustafa",
     mobile: "+92 301 2223344",
     familyGroup: "Group B",
@@ -54,7 +54,7 @@ const payments = [
     date: "2026-04-15",
     month: "April",
     memberId: "MBR-002",
-    memberName: "Hammad Mustafa",
+    memberName: "JFF Mustafa",
     dueAmount: 1500,
     receivedAmount: 1000,
     pendingAmount: 500,

@@ -14,6 +14,8 @@ import {
   FiFileText,
   FiTrendingUp,
   FiAlertCircle,
+  FiPrinter,
+  FiX,
 } from "react-icons/fi";
 import api from "../api/api";
 import { todayISO, generateReceiptNo, formatCurrency } from "../utils/format";
@@ -169,8 +171,7 @@ export default function AddPayment() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dueNum, recNum]);
 
-  const onSubmit = async (e) => {
-    e.preventDefault();
+  const savePayment = async ({ printReceipt }) => {
     if (!form.memberId || !form.receivedAmount) {
       toast.error("Member and received amount are required");
       return;
@@ -183,13 +184,22 @@ export default function AddPayment() {
     setLoading(false);
     if (res?.success) {
       toast.success(isEditMode ? "Payment updated" : "Payment saved");
-      navigate("/receipt", { state: { payment: payload } });
+      if (printReceipt) {
+        navigate("/receipt", { state: { payment: payload } });
+      } else {
+        navigate("/reports");
+      }
     } else {
       toast.error(
         res?.message ||
           (isEditMode ? "Failed to update payment" : "Failed to save payment")
       );
     }
+  };
+
+  const onSubmit = (e) => {
+    e.preventDefault();
+    savePayment({ printReceipt: false });
   };
 
   const presetCls = (active) =>
@@ -617,26 +627,37 @@ export default function AddPayment() {
               </div>
             </div>
 
-            <div className="flex flex-col gap-2">
-              <button
-                type="submit"
-                className="btn-primary w-full"
-                disabled={loading}
-              >
-                <FiSave />{" "}
-                {loading
-                  ? "Saving…"
-                  : isEditMode
-                  ? "Update & Print Receipt"
-                  : "Save & Print Receipt"}
-              </button>
+            <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => navigate("/dashboard")}
-                className="btn-outline w-full"
+                className="btn-outline !px-2 text-sm"
                 disabled={loading}
+                title="Cancel"
               >
-                Cancel
+                <FiX /> Cancel
+              </button>
+              <button
+                type="submit"
+                className="btn-primary !px-2 text-sm"
+                disabled={loading}
+                title="Save payment"
+              >
+                {loading ? (
+                  <span className="h-4 w-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                ) : (
+                  <FiSave />
+                )}
+                {loading ? "Saving…" : "Save"}
+              </button>
+              <button
+                type="button"
+                onClick={() => savePayment({ printReceipt: true })}
+                className="btn-secondary !px-2 text-sm"
+                disabled={loading}
+                title="Save and open printable receipt"
+              >
+                <FiPrinter /> Receipt
               </button>
             </div>
           </aside>

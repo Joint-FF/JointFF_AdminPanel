@@ -11,6 +11,10 @@ import {
   FiTrash2,
   FiCalendar,
   FiFilter,
+  FiCreditCard,
+  FiClock,
+  FiTrendingUp,
+  FiTrendingDown,
 } from "react-icons/fi";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
@@ -542,39 +546,71 @@ export default function Reports() {
           {
             title: "Received",
             value: formatCurrency(totals.received),
-            hint: "vs the previous cycle",
-            line: "bg-emerald-500",
+            hint: `${filteredPayments.length} payment receipts`,
+            icon: FiCreditCard,
+            bg: "bg-gradient-to-br from-indigo-100 via-indigo-50 to-white",
+            label: "text-indigo-700/80",
+            iconBg: "bg-indigo-200/70 text-indigo-700",
           },
           {
             title: "Pending Dues",
             value: formatCurrency(totals.pending),
-            hint: "members behind on collection",
-            line: "bg-amber-500",
+            hint: "Outstanding from members",
+            icon: FiClock,
+            bg: "bg-gradient-to-br from-amber-100 via-amber-50 to-white",
+            label: "text-amber-700/80",
+            iconBg: "bg-amber-200/70 text-amber-700",
           },
           {
             title: "Expenses",
             value: formatCurrency(totals.exp),
-            hint: "no expense this month",
-            line: "bg-rose-500",
+            hint: `${filteredExpenses.length} expense entries`,
+            icon: FiTrendingDown,
+            bg: "bg-gradient-to-br from-rose-100 via-rose-50 to-white",
+            label: "text-rose-700/80",
+            iconBg: "bg-rose-200/70 text-rose-700",
           },
           {
             title: "Net Balance",
             value: formatCurrency(totals.balance),
-            hint: "available for family fund",
-            line: "bg-indigo-500",
+            hint: `${
+              members.filter(
+                (m) => (m.status || "").toLowerCase() === "active"
+              ).length
+            } active members`,
+            icon: FiTrendingUp,
+            bg: "bg-gradient-to-br from-emerald-100 via-emerald-50 to-white",
+            label: "text-emerald-700/80",
+            iconBg: "bg-emerald-200/70 text-emerald-700",
           },
-        ].map((c) => (
-          <div key={c.title} className="card !p-0 overflow-hidden">
-            <div className={`h-1.5 ${c.line}`} />
-            <div className="p-4">
-              <p className="text-[11px] uppercase tracking-widest text-gray-500 font-semibold">
-                {c.title}
-              </p>
-              <p className="text-2xl font-bold text-gray-900 mt-1">{c.value}</p>
-              <p className="text-xs text-gray-400 mt-1">{c.hint}</p>
+        ].map((c) => {
+          const Icon = c.icon;
+          return (
+            <div
+              key={c.title}
+              className={`relative rounded-2xl border border-white/60 shadow-card p-5 overflow-hidden ${c.bg}`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p
+                    className={`text-[11px] uppercase tracking-[0.18em] font-bold ${c.label}`}
+                  >
+                    {c.title}
+                  </p>
+                  <p className="text-3xl font-extrabold text-gray-900 mt-2 leading-tight">
+                    {c.value}
+                  </p>
+                  <p className="text-xs text-gray-500 mt-2">{c.hint}</p>
+                </div>
+                <div
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${c.iconBg}`}
+                >
+                  <Icon size={18} />
+                </div>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="card">
@@ -721,20 +757,19 @@ export default function Reports() {
                   <th className="px-3 py-3 text-center font-semibold text-[13px] border-r border-[#e9e2d7] whitespace-nowrap">Advance</th>
                   <th className="px-3 py-3 text-center font-semibold text-[13px] border-r border-[#e9e2d7] whitespace-nowrap">Total Recv Till Date</th>
                   <th className="px-3 py-3 text-center font-semibold text-[13px] border-r border-[#e9e2d7] whitespace-nowrap">Total Pend Till Date</th>
-                  <th className="px-3 py-3 text-center font-semibold text-[13px] border-r border-[#e9e2d7] whitespace-nowrap">Trend</th>
                   <th className="px-3 py-3 text-center font-semibold text-[13px] whitespace-nowrap">Status</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={11} className="py-10 text-center text-gray-400">
+                    <td colSpan={10} className="py-10 text-center text-gray-400">
                       Loading…
                     </td>
                   </tr>
                 ) : filteredSummary.length === 0 ? (
                   <tr>
-                    <td colSpan={11} className="py-10 text-center text-gray-400">
+                    <td colSpan={10} className="py-10 text-center text-gray-400">
                       No members found
                     </td>
                   </tr>
@@ -792,28 +827,6 @@ export default function Reports() {
                         </span>
                       </td>
                       <td className="px-3 py-2.5 text-center">
-                        <svg width="46" height="16" viewBox="0 0 46 16" className="mx-auto">
-                          {(() => {
-                            const pts = Array.from({ length: 6 }).map((_, idx) => {
-                              const v = r.trend[idx] || 0;
-                              const x = 2 + idx * 8;
-                              const y = 14 - Math.min(12, Math.max(2, Math.round(v / 120)));
-                              return `${x},${y}`;
-                            });
-                            return (
-                              <polyline
-                                fill="none"
-                                stroke="#b45362"
-                                strokeWidth="1.8"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                points={pts.join(" ")}
-                              />
-                            );
-                          })()}
-                        </svg>
-                      </td>
-                      <td className="px-3 py-2.5 text-center">
                         <span
                           className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide ${
                             r.status === "Paid"
@@ -860,7 +873,6 @@ export default function Reports() {
                     <td className="px-3 py-3 text-right text-sm">
                       {summaryTotals.totalPend.toLocaleString("en-PK")}
                     </td>
-                    <td />
                     <td />
                   </tr>
                 </tfoot>

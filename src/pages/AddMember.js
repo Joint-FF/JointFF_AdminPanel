@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
   FiSave,
@@ -15,6 +15,8 @@ import {
   FiCheckCircle,
   FiXCircle,
   FiHome,
+  FiChevronRight,
+  FiRotateCcw,
 } from "react-icons/fi";
 import api from "../api/api";
 import { todayISO, formatCurrency, formatDate } from "../utils/format";
@@ -42,19 +44,26 @@ const initial = {
   status: "Active",
 };
 
-function Section({ icon: Icon, title, subtitle, children }) {
+function Section({ icon: Icon, title, subtitle, step, children }) {
   return (
-    <section className="card">
-      <div className="flex items-start gap-3 mb-4 pb-3 border-b border-gray-100">
-        <div className="w-9 h-9 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center shrink-0">
+    <section className="card !p-0 overflow-hidden">
+      <div className="flex items-start gap-3 px-5 py-4 border-b border-gray-100 bg-gradient-to-r from-gray-50/60 to-transparent">
+        <div className="w-10 h-10 rounded-xl bg-brand-50 text-brand-700 flex items-center justify-center shrink-0 ring-1 ring-brand-100">
           {Icon && <Icon size={18} />}
         </div>
-        <div className="min-w-0">
-          <h3 className="text-sm font-bold text-gray-800">{title}</h3>
-          {subtitle && <p className="text-xs text-gray-500">{subtitle}</p>}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-bold text-gray-800">{title}</h3>
+            {step && (
+              <span className="text-[10px] uppercase tracking-wider font-bold text-brand-600 bg-brand-50 px-1.5 py-0.5 rounded">
+                {step}
+              </span>
+            )}
+          </div>
+          {subtitle && <p className="text-xs text-gray-500 mt-0.5">{subtitle}</p>}
         </div>
       </div>
-      {children}
+      <div className="p-5">{children}</div>
     </section>
   );
 }
@@ -138,6 +147,21 @@ export default function AddMember() {
     [members, form.memberId, editingId]
   );
 
+  const completion = useMemo(() => {
+    const checks = [
+      form.memberId,
+      form.name,
+      form.mobile,
+      form.fatherName,
+      form.familyGroup,
+      form.address,
+      monthlyNum > 0,
+      form.joiningDate,
+    ];
+    const done = checks.filter(Boolean).length;
+    return Math.round((done / checks.length) * 100);
+  }, [form, monthlyNum]);
+
   const onSubmit = async (e) => {
     e.preventDefault();
     if (!form.memberId || !form.name || !form.mobile) {
@@ -160,9 +184,16 @@ export default function AddMember() {
       navigate("/members");
     } else {
       toast.error(
-        res?.message || (isEditMode ? "Failed to update member" : "Failed to add member")
+        res?.message ||
+          (isEditMode ? "Failed to update member" : "Failed to add member")
       );
     }
+  };
+
+  const onReset = () => {
+    if (isEditMode) return;
+    setForm({ ...initial, memberId: generateMemberId(members) });
+    toast.success("Form reset");
   };
 
   const presetCls = (active) =>
@@ -174,21 +205,64 @@ export default function AddMember() {
 
   return (
     <div className="space-y-5">
+      {/* Header */}
       <div>
-        <button
-          onClick={() => navigate(-1)}
-          className="text-sm text-gray-500 hover:text-gray-800 inline-flex items-center gap-1.5"
-        >
-          <FiArrowLeft /> Back
-        </button>
-        <h1 className="text-2xl font-bold text-gray-800 mt-1">
-          {isEditMode ? "Edit Member" : "Add Member"}
-        </h1>
-        <p className="text-sm text-gray-500">
-          {isEditMode
-            ? "Update member profile and membership details"
-            : "Register a new member into the welfare fund"}
-        </p>
+        <nav className="flex items-center gap-1.5 text-xs text-gray-500 mb-2">
+          <Link to="/dashboard" className="hover:text-brand-700">
+            Dashboard
+          </Link>
+          <FiChevronRight size={12} />
+          <Link to="/members" className="hover:text-brand-700">
+            Members
+          </Link>
+          <FiChevronRight size={12} />
+          <span className="text-gray-700 font-semibold">
+            {isEditMode ? "Edit" : "Add"}
+          </span>
+        </nav>
+
+        <div className="flex items-end justify-between flex-wrap gap-3">
+          <div>
+            <button
+              onClick={() => navigate(-1)}
+              className="text-sm text-gray-500 hover:text-gray-800 inline-flex items-center gap-1.5 mb-1"
+            >
+              <FiArrowLeft /> Back
+            </button>
+            <h1 className="text-2xl font-bold text-gray-800">
+              {isEditMode ? "Edit Member" : "Add New Member"}
+            </h1>
+            <p className="text-sm text-gray-500">
+              {isEditMode
+                ? "Update member profile and membership details."
+                : "Register a new member into the Joint Family Fund."}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="hidden sm:flex items-center gap-2">
+              <div className="w-32 h-2 rounded-full bg-gray-100 overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-brand-500 to-ocean-500 transition-all"
+                  style={{ width: `${completion}%` }}
+                />
+              </div>
+              <span className="text-xs font-semibold text-gray-600">
+                {completion}%
+              </span>
+            </div>
+            {!isEditMode && (
+              <button
+                type="button"
+                onClick={onReset}
+                className="btn-outline text-sm"
+                disabled={loading}
+              >
+                <FiRotateCcw /> Reset
+              </button>
+            )}
+          </div>
+        </div>
       </div>
 
       <form onSubmit={onSubmit}>
@@ -198,8 +272,9 @@ export default function AddMember() {
               icon={FiUser}
               title="Identity"
               subtitle="Basic identification details"
+              step="Step 1"
             >
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="label">
                     Member ID <span className="text-rose-500">*</span>
@@ -232,9 +307,13 @@ export default function AddMember() {
                       <FiRefreshCw />
                     </button>
                   </div>
-                  {idTaken && (
-                    <p className="text-xs text-rose-600 mt-1">
-                      This ID is already used
+                  {idTaken ? (
+                    <p className="text-xs text-rose-600 mt-1.5 flex items-center gap-1">
+                      <FiXCircle size={12} /> This ID is already in use
+                    </p>
+                  ) : (
+                    <p className="text-xs text-gray-400 mt-1.5">
+                      Unique identifier for this member
                     </p>
                   )}
                 </div>
@@ -271,8 +350,9 @@ export default function AddMember() {
               icon={FiPhone}
               title="Contact"
               subtitle="How to reach this member"
+              step="Step 2"
             >
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="label">
                     Mobile Number <span className="text-rose-500">*</span>
@@ -318,10 +398,11 @@ export default function AddMember() {
               icon={FiDollarSign}
               title="Membership"
               subtitle="Monthly contribution and joining info"
+              step="Step 3"
             >
-              <div className="space-y-3">
+              <div className="space-y-4">
                 <div>
-                  <label className="label">Monthly Amount</label>
+                  <label className="label">Monthly Contribution</label>
                   <div className="flex gap-2 flex-wrap">
                     <button
                       type="button"
@@ -342,7 +423,7 @@ export default function AddMember() {
                       onClick={() => setMonthly("")}
                       className={presetCls(monthlyMode === "other")}
                     >
-                      Other
+                      Custom
                     </button>
                   </div>
                   {monthlyMode === "other" && (
@@ -359,7 +440,7 @@ export default function AddMember() {
                     </FieldIcon>
                   )}
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className="label">Joining Date</label>
                     <FieldIcon icon={FiCalendar}>
@@ -378,9 +459,9 @@ export default function AddMember() {
                       <button
                         type="button"
                         onClick={() => setStatus("Active")}
-                        className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-sm font-semibold transition ${
+                        className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border text-sm font-semibold transition ${
                           form.status === "Active"
-                            ? "bg-emerald-600 text-white border-emerald-600"
+                            ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
                             : "bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50"
                         }`}
                       >
@@ -389,9 +470,9 @@ export default function AddMember() {
                       <button
                         type="button"
                         onClick={() => setStatus("Inactive")}
-                        className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-sm font-semibold transition ${
+                        className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border text-sm font-semibold transition ${
                           form.status === "Inactive"
-                            ? "bg-gray-700 text-white border-gray-700"
+                            ? "bg-gray-700 text-white border-gray-700 shadow-sm"
                             : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
                         }`}
                       >
@@ -404,72 +485,88 @@ export default function AddMember() {
             </Section>
           </div>
 
+          {/* Sticky preview sidebar */}
           <aside className="space-y-4 lg:sticky lg:top-4 lg:self-start">
-            <div className="card overflow-hidden p-0">
-              <div className="bg-gradient-to-br from-brand-600 to-ocean-700 text-white px-5 py-6 text-center">
-                <div className="w-16 h-16 mx-auto rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center text-2xl font-bold">
-                  {initials}
+            <div className="card !p-0 overflow-hidden">
+              <div className="relative bg-gradient-to-br from-brand-700 via-brand-600 to-ocean-700 text-white px-5 py-7 text-center overflow-hidden">
+                <div className="absolute inset-0 opacity-30 bg-[radial-gradient(circle_at_top_left,white,transparent_45%),radial-gradient(circle_at_bottom_right,white,transparent_45%)] pointer-events-none" />
+                <div className="relative">
+                  <div className="w-20 h-20 mx-auto rounded-2xl bg-white/15 backdrop-blur ring-2 ring-white/20 flex items-center justify-center text-2xl font-bold">
+                    {initials}
+                  </div>
+                  <p className="text-lg font-bold mt-3 truncate">
+                    {form.name || "New Member"}
+                  </p>
+                  <p className="text-xs opacity-90 truncate font-mono">
+                    {form.memberId || "—"}
+                  </p>
+                  <span
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold mt-3 ring-1 ring-white/30 ${
+                      form.status === "Active"
+                        ? "bg-emerald-500/30 text-white"
+                        : "bg-gray-500/30 text-white"
+                    }`}
+                  >
+                    {form.status === "Active" ? (
+                      <FiCheckCircle size={11} />
+                    ) : (
+                      <FiXCircle size={11} />
+                    )}
+                    {form.status}
+                  </span>
                 </div>
-                <p className="text-base font-bold mt-3 truncate">
-                  {form.name || "New Member"}
-                </p>
-                <p className="text-xs opacity-90 truncate">
-                  {form.memberId || "—"}
-                </p>
-                <span
-                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold mt-2 ${
-                    form.status === "Active"
-                      ? "bg-emerald-500/30 text-white"
-                      : "bg-gray-500/30 text-white"
-                  }`}
-                >
-                  {form.status === "Active" ? (
-                    <FiCheckCircle size={11} />
-                  ) : (
-                    <FiXCircle size={11} />
-                  )}
-                  {form.status}
-                </span>
               </div>
               <div className="p-5 space-y-3 text-sm">
                 <div className="flex items-center gap-2 text-gray-700">
                   <FiUser className="text-gray-400 shrink-0" />
-                  <span className="text-gray-500 w-24 shrink-0">Father</span>
+                  <span className="text-gray-500 w-20 shrink-0 text-xs uppercase tracking-wider font-semibold">
+                    Father
+                  </span>
                   <span className="truncate font-medium">
                     {form.fatherName || "—"}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 text-gray-700">
                   <FiPhone className="text-gray-400 shrink-0" />
-                  <span className="text-gray-500 w-24 shrink-0">Mobile</span>
+                  <span className="text-gray-500 w-20 shrink-0 text-xs uppercase tracking-wider font-semibold">
+                    Mobile
+                  </span>
                   <span className="truncate font-medium">
                     {form.mobile || "—"}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 text-gray-700">
                   <FiUsers className="text-gray-400 shrink-0" />
-                  <span className="text-gray-500 w-24 shrink-0">Family</span>
+                  <span className="text-gray-500 w-20 shrink-0 text-xs uppercase tracking-wider font-semibold">
+                    Family
+                  </span>
                   <span className="truncate font-medium">
                     {form.familyGroup || "—"}
                   </span>
                 </div>
-                <div className="flex items-center gap-2 text-gray-700">
+                <div className="flex items-center gap-2 text-gray-700 border-t border-gray-100 pt-3">
                   <FiDollarSign className="text-gray-400 shrink-0" />
-                  <span className="text-gray-500 w-24 shrink-0">Monthly</span>
-                  <span className="font-bold text-brand-700">
+                  <span className="text-gray-500 w-20 shrink-0 text-xs uppercase tracking-wider font-semibold">
+                    Monthly
+                  </span>
+                  <span className="font-bold text-brand-700 text-base">
                     {monthlyNum > 0 ? formatCurrency(monthlyNum) : "—"}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 text-gray-700">
                   <FiCalendar className="text-gray-400 shrink-0" />
-                  <span className="text-gray-500 w-24 shrink-0">Joined</span>
+                  <span className="text-gray-500 w-20 shrink-0 text-xs uppercase tracking-wider font-semibold">
+                    Joined
+                  </span>
                   <span className="font-medium">
                     {form.joiningDate ? formatDate(form.joiningDate) : "—"}
                   </span>
                 </div>
                 <div className="flex items-start gap-2 text-gray-700">
                   <FiHome className="text-gray-400 shrink-0 mt-0.5" />
-                  <span className="text-gray-500 w-24 shrink-0">Address</span>
+                  <span className="text-gray-500 w-20 shrink-0 text-xs uppercase tracking-wider font-semibold mt-0.5">
+                    Address
+                  </span>
                   <span className="font-medium break-words">
                     {form.address || "—"}
                   </span>
@@ -477,28 +574,37 @@ export default function AddMember() {
               </div>
             </div>
 
-            <div className="flex flex-col gap-2">
-              <button
-                type="submit"
-                className="btn-primary w-full"
-                disabled={loading || idTaken}
-              >
-                <FiSave />{" "}
-                {loading
-                  ? "Saving…"
-                  : isEditMode
-                  ? "Update Member"
-                  : "Save Member"}
-              </button>
+            <div className="flex flex-row gap-2">
               <button
                 type="button"
                 onClick={() => navigate("/members")}
-                className="btn-outline w-full"
+                className="btn-outline flex-1"
                 disabled={loading}
               >
                 Cancel
               </button>
+              <button
+                type="submit"
+                className="btn-primary flex-1"
+                disabled={loading || idTaken}
+              >
+                {loading ? (
+                  <>
+                    <span className="h-4 w-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                    Saving…
+                  </>
+                ) : (
+                  <>
+                    <FiSave />
+                    {isEditMode ? "Update" : "Save Member"}
+                  </>
+                )}
+              </button>
             </div>
+
+            <p className="text-[11px] text-center text-gray-400">
+              Fields marked <span className="text-rose-500">*</span> are required.
+            </p>
           </aside>
         </div>
       </form>

@@ -12,6 +12,55 @@ body {
   background: #f4f6fb;
   color: #0f172a;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+html.dark body {
+  background: #0b1220;
+  color: #e2e8f0;
+}
+
+html.dark .card {
+  background-color: #131c2e;
+  border-color: #1f2a44;
+  color: #e2e8f0;
+}
+
+html.dark .input {
+  background-color: #0f172a;
+  border-color: #1f2a44;
+  color: #e2e8f0;
+}
+html.dark .input::placeholder { color: #64748b; }
+html.dark .input:focus {
+  border-color: #34d399;
+  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.25);
+}
+
+html.dark .label { color: #cbd5e1; }
+html.dark .btn-outline {
+  background-color: #131c2e;
+  border-color: #1f2a44;
+  color: #e2e8f0;
+}
+html.dark .btn-outline:hover { background-color: #1a253d; }
+
+html.dark .table-wrap {
+  background-color: #131c2e;
+  border-color: #1f2a44;
+}
+html.dark .table-wrap thead { background-color: #1a253d; color: #cbd5e1; }
+html.dark .table-wrap td {
+  border-color: #1f2a44;
+  color: #cbd5e1;
+}
+html.dark .table-wrap tbody tr:hover { background-color: #1a253d; }
+
+html.dark header,
+html.dark aside {
+  background-color: rgba(11, 18, 32, 0.9) !important;
+  border-color: #1f2a44 !important;
+  color: #e2e8f0;
 }
 
 @layer components {
