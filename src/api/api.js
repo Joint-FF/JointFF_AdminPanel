@@ -1,7 +1,7 @@
 import axios from "axios";
 import { demo } from "./demoData";
 
-export const API_URL = "https://script.google.com/macros/s/AKfycbwu3z-JI22BNqE8tBqSLl-1HbLFqOSMxVC1zh-YfWwaZLe8D1vUE4up_9vtfvCnggqq2w/exec";
+export const API_URL = "https://script.google.com/macros/s/AKfycbz1GrYgcG7gfaBzXW85W5Pogrv__Lj2yKlqNmXIVz8SEcdCUaDCrUmAiEuLzKoynXAMfw/exec";
 
 const isDemoMode = () =>
   !API_URL ||
