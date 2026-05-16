@@ -1,0 +1,1136 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  FiUsers,
+  FiTrendingUp,
+  FiClock,
+  FiTrendingDown,
+  FiDollarSign,
+  FiUserPlus,
+  FiCreditCard,
+  FiBarChart2,
+  FiArrowUp,
+  FiArrowDown,
+  FiAlertCircle,
+  FiCheckCircle,
+  FiTarget,
+  FiPieChart,
+  FiAward,
+  FiActivity,
+  FiZap,
+} from "react-icons/fi";
+import api from "../api/api";
+import { formatCurrency, formatDate } from "../utils/format";
+
+const PERIODS = [
+  { id: "1m", label: "30D", days: 30 },
+  { id: "3m", label: "3M", days: 90 },
+  { id: "6m", label: "6M", days: 180 },
+  { id: "all", label: "All", days: null },
+];
+
+const CHART_COLORS = [
+  "#10b981", "#3b82f6", "#f59e0b", "#f43f5e",
+  "#a855f7", "#14b8a6", "#ec4899", "#6366f1",
+];
+
+const monthKey = (d) => {
+  const x = new Date(d);
+  if (isNaN(x)) return "";
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}`;
+};
+const monthShort = (d) =>
+  new Date(d).toLocaleDateString("en-US", { month: "short" });
+
+function inLastDays(dateStr, days) {
+  if (days == null) return true;
+  const d = new Date(dateStr);
+  if (isNaN(d)) return false;
+  const cut = new Date();
+  cut.setDate(cut.getDate() - days);
+  cut.setHours(0, 0, 0, 0);
+  return d >= cut;
+}
+
+function inRange(dateStr, fromDays, toDays) {
+  const d = new Date(dateStr);
+  if (isNaN(d)) return false;
+  const now = new Date();
+  const from = new Date(now);
+  from.setDate(from.getDate() - fromDays);
+  from.setHours(0, 0, 0, 0);
+  const to = new Date(now);
+  to.setDate(to.getDate() - toDays);
+  to.setHours(0, 0, 0, 0);
+  return d > from && d <= to;
+}
+
+function buildMonthlyBuckets(months = 6) {
+  const now = new Date();
+  const buckets = [];
+  for (let i = months - 1; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    buckets.push({ key: monthKey(d), label: monthShort(d), date: d });
+  }
+  return buckets;
+}
+
+function Sparkline({ values, width = 120, height = 28, color = "#059669" }) {
+  if (!values || values.length < 2)
+    return <div style={{ width, height }} />;
+  const max = Math.max(...values, 1);
+  const min = Math.min(...values, 0);
+  const range = max - min || 1;
+  const step = width / (values.length - 1);
+  const pts = values
+    .map((v, i) => `${i * step},${height - ((v - min) / range) * (height - 2) - 1}`)
+    .join(" ");
+  const lastX = (values.length - 1) * step;
+  const lastY =
+    height - ((values[values.length - 1] - min) / range) * (height - 2) - 1;
+  return (
+    <svg width={width} height={height} className="overflow-visible">
+      <polyline
+        fill="none"
+        stroke={color}
+        strokeWidth="1.75"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        points={pts}
+      />
+      <circle cx={lastX} cy={lastY} r="2.5" fill={color} />
+    </svg>
+  );
+}
+
+function Donut({ data, size = 170, thickness = 22 }) {
+  const total = data.reduce((s, d) => s + d.value, 0);
+  const r = (size - thickness) / 2;
+  const c = 2 * Math.PI * r;
+  let acc = 0;
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        stroke="#f1f5f9"
+        strokeWidth={thickness}
+      />
+      {total > 0 &&
+        data.map((d, i) => {
+          const len = (d.value / total) * c;
+          const node = (
+            <circle
+              key={i}
+              cx={size / 2}
+              cy={size / 2}
+              r={r}
+              fill="none"
+              stroke={d.color}
+              strokeWidth={thickness}
+              strokeDasharray={`${len} ${c - len}`}
+              strokeDashoffset={-acc}
+              transform={`rotate(-90 ${size / 2} ${size / 2})`}
+              style={{ transition: "all 600ms ease" }}
+            />
+          );
+          acc += len;
+          return node;
+        })}
+      <text
+        x="50%"
+        y="46%"
+        textAnchor="middle"
+        fontSize="11"
+        className="fill-gray-400"
+      >
+        Total
+      </text>
+      <text
+        x="50%"
+        y="62%"
+        textAnchor="middle"
+        fontSize="14"
+        fontWeight="700"
+        className="fill-gray-800"
+      >
+        {formatCurrency(total)}
+      </text>
+    </svg>
+  );
+}
+
+function MonthBars({ months, height = 180 }) {
+  const max = Math.max(1, ...months.flatMap((m) => [m.income, m.expense]));
+  return (
+    <div className="w-full">
+      <div
+        className="flex items-end gap-2 sm:gap-4 px-1"
+        style={{ height }}
+      >
+        {months.map((m, i) => {
+          const incomeH = (m.income / max) * 100;
+          const expenseH = (m.expense / max) * 100;
+          return (
+            <div
+              key={i}
+              className="flex-1 flex items-end justify-center gap-1.5 h-full"
+            >
+              <div
+                className="rounded-t-md bg-gradient-to-t from-brand-600 to-brand-400 hover:from-brand-700 hover:to-brand-500 transition-all w-3.5 sm:w-4"
+                style={{
+                  height: `${incomeH}%`,
+                  minHeight: m.income > 0 ? 3 : 0,
+                }}
+                title={`${m.label} income: ${formatCurrency(m.income)}`}
+              />
+              <div
+                className="rounded-t-md bg-gradient-to-t from-rose-500 to-rose-300 hover:from-rose-600 hover:to-rose-400 transition-all w-3.5 sm:w-4"
+                style={{
+                  height: `${expenseH}%`,
+                  minHeight: m.expense > 0 ? 3 : 0,
+                }}
+                title={`${m.label} expense: ${formatCurrency(m.expense)}`}
+              />
+            </div>
+          );
+        })}
+      </div>
+      <div className="flex gap-2 sm:gap-4 mt-2 px-1">
+        {months.map((m, i) => (
+          <div key={i} className="flex-1 text-center text-xs text-gray-500">
+            {m.label}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ProgressRing({ percent, size = 96, thickness = 9, color = "#059669" }) {
+  const r = (size - thickness) / 2;
+  const c = 2 * Math.PI * r;
+  const safe = Math.max(0, Math.min(100, percent || 0));
+  const len = (safe / 100) * c;
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        stroke="#f1f5f9"
+        strokeWidth={thickness}
+      />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        stroke={color}
+        strokeWidth={thickness}
+        strokeDasharray={`${len} ${c}`}
+        strokeLinecap="round"
+        transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        style={{ transition: "stroke-dasharray 600ms ease" }}
+      />
+      <text
+        x="50%"
+        y="55%"
+        textAnchor="middle"
+        fontSize="16"
+        fontWeight="700"
+        className="fill-gray-800"
+      >
+        {Math.round(safe)}%
+      </text>
+    </svg>
+  );
+}
+
+function DeltaPill({ delta, inverse = false }) {
+  if (delta == null || !isFinite(delta)) return null;
+  const positive = delta >= 0;
+  const good = inverse ? !positive : positive;
+  const cls = good ? "bg-brand-50 text-brand-700" : "bg-rose-50 text-rose-700";
+  const Icon = positive ? FiArrowUp : FiArrowDown;
+  return (
+    <span
+      className={`inline-flex items-center gap-0.5 text-[11px] font-semibold px-1.5 py-0.5 rounded-md ${cls}`}
+    >
+      <Icon size={11} /> {Math.abs(delta).toFixed(0)}%
+    </span>
+  );
+}
+
+function KpiCard({
+  title,
+  value,
+  icon: Icon,
+  color = "brand",
+  delta,
+  deltaInverse,
+  spark,
+  sparkColor,
+  hint,
+}) {
+  const palette = {
+    brand: "from-brand-500 to-brand-700",
+    ocean: "from-ocean-500 to-ocean-700",
+    amber: "from-amber-500 to-amber-700",
+    rose: "from-rose-500 to-rose-700",
+    purple: "from-purple-500 to-purple-700",
+  }[color];
+  return (
+    <div className="card relative overflow-hidden">
+      <div className="flex items-start justify-between">
+        <div
+          className={`w-10 h-10 rounded-xl bg-gradient-to-br ${palette} text-white flex items-center justify-center shadow-sm`}
+        >
+          {Icon && <Icon size={18} />}
+        </div>
+        <DeltaPill delta={delta} inverse={deltaInverse} />
+      </div>
+      <div className="mt-3">
+        <p className="text-[11px] uppercase tracking-wider font-semibold text-gray-400">
+          {title}
+        </p>
+        <p className="text-xl font-bold text-gray-800 mt-0.5 truncate">
+          {value}
+        </p>
+        {hint && <p className="text-xs text-gray-500 mt-0.5">{hint}</p>}
+      </div>
+      {spark && spark.length > 1 && (
+        <div className="mt-2">
+          <Sparkline values={spark} width={140} height={26} color={sparkColor || "#059669"} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function InsightChip({ icon: Icon, tone = "neutral", text }) {
+  const tones = {
+    good: "bg-brand-50 text-brand-700 border-brand-100",
+    warn: "bg-amber-50 text-amber-700 border-amber-100",
+    bad: "bg-rose-50 text-rose-700 border-rose-100",
+    neutral: "bg-ocean-50 text-ocean-700 border-ocean-100",
+  };
+  return (
+    <div
+      className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-sm font-medium ${tones[tone]}`}
+    >
+      {Icon && <Icon size={16} />}
+      <span className="truncate">{text}</span>
+    </div>
+  );
+}
+
+const CACHE_KEY = "dashboard:cache:v1";
+const CACHE_TTL_MS = 5 * 60 * 1000;
+
+function readCache() {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+function writeCache(data) {
+  try {
+    localStorage.setItem(
+      CACHE_KEY,
+      JSON.stringify({ ...data, ts: Date.now() })
+    );
+  } catch {}
+}
+
+export default function Dashboard() {
+  const [period, setPeriod] = useState("6m");
+  const cached = useMemo(() => readCache(), []);
+  const [loading, setLoading] = useState(!cached);
+  const [refreshing, setRefreshing] = useState(false);
+  const [members, setMembers] = useState(cached?.members || []);
+  const [payments, setPayments] = useState(cached?.payments || []);
+  const [expenses, setExpenses] = useState(cached?.expenses || []);
+  const [lastUpdated, setLastUpdated] = useState(cached?.ts || null);
+
+  useEffect(() => {
+    let live = true;
+    const fresh = cached && Date.now() - (cached.ts || 0) < CACHE_TTL_MS;
+    if (fresh) return;
+
+    (async () => {
+      if (cached) setRefreshing(true);
+      else setLoading(true);
+
+      const [m, p, e] = await Promise.all([
+        api.getMembers(),
+        api.getPayments(),
+        api.getExpenses(),
+      ]);
+      if (!live) return;
+
+      const next = {
+        members:
+          m?.success && Array.isArray(m.data) ? m.data : cached?.members || [],
+        payments:
+          p?.success && Array.isArray(p.data) ? p.data : cached?.payments || [],
+        expenses:
+          e?.success && Array.isArray(e.data) ? e.data : cached?.expenses || [],
+      };
+      setMembers(next.members);
+      setPayments(next.payments);
+      setExpenses(next.expenses);
+      writeCache(next);
+      setLastUpdated(Date.now());
+      setLoading(false);
+      setRefreshing(false);
+    })();
+
+    if (!cached) {
+      api.getDashboard().then((d) => {
+        if (!live || !d?.success || !d.data) return;
+        if (Array.isArray(d.data.recentPayments) && payments.length === 0) {
+          setPayments(d.data.recentPayments);
+        }
+      });
+    }
+
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const periodDays = PERIODS.find((p) => p.id === period).days;
+
+  const filtered = useMemo(() => {
+    const fp = payments.filter((p) => inLastDays(p.date, periodDays));
+    const fe = expenses.filter((e) => inLastDays(e.date, periodDays));
+    return { payments: fp, expenses: fe };
+  }, [payments, expenses, periodDays]);
+
+  const previous = useMemo(() => {
+    if (periodDays == null) return { payments: [], expenses: [] };
+    const fp = payments.filter((p) =>
+      inRange(p.date, periodDays * 2, periodDays)
+    );
+    const fe = expenses.filter((e) =>
+      inRange(e.date, periodDays * 2, periodDays)
+    );
+    return { payments: fp, expenses: fe };
+  }, [payments, expenses, periodDays]);
+
+  const totals = useMemo(() => {
+    const sumR = (arr) =>
+      arr.reduce((s, p) => s + Number(p.receivedAmount || 0), 0);
+    const sumP = (arr) =>
+      arr.reduce((s, p) => s + Number(p.pendingAmount || 0), 0);
+    const sumE = (arr) => arr.reduce((s, e) => s + Number(e.amount || 0), 0);
+    const sumD = (arr) =>
+      arr.reduce((s, p) => s + Number(p.dueAmount || 0), 0);
+
+    const cur = {
+      received: sumR(filtered.payments),
+      pending: sumP(filtered.payments),
+      expense: sumE(filtered.expenses),
+      due: sumD(filtered.payments),
+    };
+    cur.balance = cur.received - cur.expense;
+    cur.collectionRate =
+      cur.due > 0 ? (cur.received / cur.due) * 100 : cur.received > 0 ? 100 : 0;
+
+    const hasPrev = periodDays != null;
+    const pct = (a, b) =>
+      !hasPrev ? null : b > 0 ? ((a - b) / b) * 100 : a > 0 ? 100 : 0;
+
+    return {
+      ...cur,
+      delta: {
+        received: pct(cur.received, sumR(previous.payments)),
+        pending: pct(cur.pending, sumP(previous.payments)),
+        expense: pct(cur.expense, sumE(previous.expenses)),
+        balance: pct(
+          cur.balance,
+          sumR(previous.payments) - sumE(previous.expenses)
+        ),
+      },
+    };
+  }, [filtered, previous, periodDays]);
+
+  const monthly = useMemo(() => {
+    const buckets = buildMonthlyBuckets(6);
+    const map = Object.fromEntries(
+      buckets.map((b) => [b.key, { ...b, income: 0, expense: 0 }])
+    );
+    payments.forEach((p) => {
+      const k = monthKey(p.date);
+      if (map[k]) map[k].income += Number(p.receivedAmount || 0);
+    });
+    expenses.forEach((e) => {
+      const k = monthKey(e.date);
+      if (map[k]) map[k].expense += Number(e.amount || 0);
+    });
+    return buckets.map((b) => map[b.key]);
+  }, [payments, expenses]);
+
+  const expenseBreakdown = useMemo(() => {
+    const map = new Map();
+    filtered.expenses.forEach((e) => {
+      const cat = e.category || "Other";
+      map.set(cat, (map.get(cat) || 0) + Number(e.amount || 0));
+    });
+    return Array.from(map.entries())
+      .map(([label, value]) => ({ label, value }))
+      .sort((a, b) => b.value - a.value)
+      .map((it, i) => ({ ...it, color: CHART_COLORS[i % CHART_COLORS.length] }));
+  }, [filtered]);
+
+  const topContributors = useMemo(() => {
+    const map = new Map();
+    filtered.payments.forEach((p) => {
+      const id = p.memberId || p.memberName || "?";
+      const cur = map.get(id) || {
+        id,
+        name: p.memberName || id,
+        total: 0,
+        count: 0,
+      };
+      cur.total += Number(p.receivedAmount || 0);
+      cur.count += 1;
+      map.set(id, cur);
+    });
+    return Array.from(map.values())
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 5);
+  }, [filtered]);
+
+  const pendingByMember = useMemo(() => {
+    const map = new Map();
+    payments.forEach((p) => {
+      const due = Number(p.pendingAmount || 0);
+      if (due <= 0) return;
+      const id = p.memberId || p.memberName || "?";
+      const cur = map.get(id) || {
+        id,
+        name: p.memberName || id,
+        due: 0,
+        count: 0,
+        last: null,
+      };
+      cur.due += due;
+      cur.count += 1;
+      const date = new Date(p.date);
+      if (!isNaN(date) && (!cur.last || date > cur.last)) cur.last = date;
+      map.set(id, cur);
+    });
+    return Array.from(map.values()).sort((a, b) => b.due - a.due);
+  }, [payments]);
+
+  const recentActivity = useMemo(() => {
+    const a = payments.map((p) => ({
+      type: "payment",
+      date: p.date,
+      label: p.memberName || "Unknown",
+      sub: p.receiptNo || "",
+      amount: Number(p.receivedAmount || 0),
+    }));
+    const b = expenses.map((e) => ({
+      type: "expense",
+      date: e.date,
+      label: e.description || e.category || "Expense",
+      sub: e.category || "",
+      amount: Number(e.amount || 0),
+    }));
+    return [...a, ...b]
+      .sort((x, y) => new Date(y.date) - new Date(x.date))
+      .slice(0, 8);
+  }, [payments, expenses]);
+
+  const sparks = useMemo(() => {
+    const buckets = buildMonthlyBuckets(6);
+    const inc = Object.fromEntries(buckets.map((b) => [b.key, 0]));
+    const exp = Object.fromEntries(buckets.map((b) => [b.key, 0]));
+    const pen = Object.fromEntries(buckets.map((b) => [b.key, 0]));
+    payments.forEach((p) => {
+      const k = monthKey(p.date);
+      if (k in inc) inc[k] += Number(p.receivedAmount || 0);
+      if (k in pen) pen[k] += Number(p.pendingAmount || 0);
+    });
+    expenses.forEach((e) => {
+      const k = monthKey(e.date);
+      if (k in exp) exp[k] += Number(e.amount || 0);
+    });
+    let cum = members.filter((m) => {
+      const d = new Date(m.joiningDate);
+      return !isNaN(d) && d < buckets[0].date;
+    }).length;
+    const memberCum = buckets.map((b) => {
+      const next = new Date(b.date.getFullYear(), b.date.getMonth() + 1, 1);
+      cum += members.filter((m) => {
+        const d = new Date(m.joiningDate);
+        return !isNaN(d) && d >= b.date && d < next;
+      }).length;
+      return cum;
+    });
+    return {
+      income: buckets.map((b) => inc[b.key]),
+      expense: buckets.map((b) => exp[b.key]),
+      pending: buckets.map((b) => pen[b.key]),
+      members: memberCum,
+      balance: buckets.map((b) => inc[b.key] - exp[b.key]),
+    };
+  }, [payments, expenses, members]);
+
+  const insights = useMemo(() => {
+    const out = [];
+    out.push({
+      icon: FiTarget,
+      tone:
+        totals.collectionRate >= 80
+          ? "good"
+          : totals.collectionRate >= 50
+          ? "warn"
+          : "bad",
+      text: `Collection ${totals.collectionRate.toFixed(0)}%`,
+    });
+    if (
+      totals.delta.received != null &&
+      isFinite(totals.delta.received) &&
+      Math.abs(totals.delta.received) >= 1
+    ) {
+      out.push({
+        icon: totals.delta.received >= 0 ? FiTrendingUp : FiTrendingDown,
+        tone: totals.delta.received >= 0 ? "good" : "warn",
+        text: `Income ${totals.delta.received >= 0 ? "↑" : "↓"} ${Math.abs(
+          totals.delta.received
+        ).toFixed(0)}% vs prev`,
+      });
+    }
+    if (
+      totals.delta.expense != null &&
+      isFinite(totals.delta.expense) &&
+      Math.abs(totals.delta.expense) >= 1
+    ) {
+      out.push({
+        icon: FiPieChart,
+        tone:
+          totals.delta.expense > 25 ? "warn" : totals.delta.expense < 0 ? "good" : "neutral",
+        text: `Spend ${totals.delta.expense >= 0 ? "↑" : "↓"} ${Math.abs(
+          totals.delta.expense
+        ).toFixed(0)}%`,
+      });
+    }
+    if (pendingByMember.length > 0) {
+      const totalPending = pendingByMember.reduce((s, m) => s + m.due, 0);
+      out.push({
+        icon: FiAlertCircle,
+        tone: "warn",
+        text: `${pendingByMember.length} pending • ${formatCurrency(totalPending)}`,
+      });
+    } else if (!loading) {
+      out.push({ icon: FiCheckCircle, tone: "good", text: "No pending dues" });
+    }
+    if (expenseBreakdown[0]) {
+      out.push({
+        icon: FiZap,
+        tone: "neutral",
+        text: `Top spend: ${expenseBreakdown[0].label}`,
+      });
+    }
+    return out.slice(0, 4);
+  }, [totals, pendingByMember, expenseBreakdown, loading]);
+
+  const totalPending = pendingByMember.reduce((s, m) => s + m.due, 0);
+  const activeMembers = members.filter(
+    (m) => (m.status || "Active") === "Active"
+  ).length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
+            Dashboard
+            {refreshing && (
+              <span
+                className="inline-block w-3 h-3 rounded-full border-2 border-brand-500 border-t-transparent animate-spin"
+                title="Refreshing…"
+              />
+            )}
+          </h1>
+          <p className="text-sm text-gray-500">
+            {loading
+              ? "Loading insights…"
+              : `Tracking ${members.length} members • ${payments.length} payments • ${expenses.length} expenses`}
+            {lastUpdated && !loading && (
+              <span className="text-gray-400">
+                {" "}
+                • updated {new Date(lastUpdated).toLocaleTimeString()}
+              </span>
+            )}
+          </p>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="inline-flex bg-white border border-gray-200 rounded-xl p-1 shadow-sm">
+            {PERIODS.map((p) => (
+              <button
+                key={p.id}
+                onClick={() => setPeriod(p.id)}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
+                  period === p.id
+                    ? "bg-brand-600 text-white shadow"
+                    : "text-gray-600 hover:bg-gray-50"
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <Link to="/members/add" className="btn-outline text-sm">
+            <FiUserPlus /> New Member
+          </Link>
+          <Link to="/payments/add" className="btn-primary text-sm">
+            <FiCreditCard /> Record Payment
+          </Link>
+        </div>
+      </div>
+
+      {insights.length > 0 && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {insights.map((it, i) => (
+            <InsightChip key={i} icon={it.icon} tone={it.tone} text={it.text} />
+          ))}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <KpiCard
+          title="Total Members"
+          value={loading ? "—" : members.length}
+          hint={loading ? "" : `${activeMembers} active`}
+          icon={FiUsers}
+          color="ocean"
+          spark={sparks.members}
+          sparkColor="#2563eb"
+        />
+        <KpiCard
+          title="Received"
+          value={loading ? "—" : formatCurrency(totals.received)}
+          icon={FiTrendingUp}
+          color="brand"
+          delta={totals.delta.received}
+          spark={sparks.income}
+          sparkColor="#059669"
+        />
+        <KpiCard
+          title="Pending"
+          value={loading ? "—" : formatCurrency(totals.pending)}
+          icon={FiClock}
+          color="amber"
+          delta={totals.delta.pending}
+          deltaInverse
+          spark={sparks.pending}
+          sparkColor="#d97706"
+        />
+        <KpiCard
+          title="Expenses"
+          value={loading ? "—" : formatCurrency(totals.expense)}
+          icon={FiTrendingDown}
+          color="rose"
+          delta={totals.delta.expense}
+          deltaInverse
+          spark={sparks.expense}
+          sparkColor="#e11d48"
+        />
+        <KpiCard
+          title="Balance"
+          value={loading ? "—" : formatCurrency(totals.balance)}
+          icon={FiDollarSign}
+          color="purple"
+          delta={totals.delta.balance}
+          spark={sparks.balance}
+          sparkColor="#9333ea"
+        />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="card lg:col-span-2">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-base font-semibold text-gray-800">
+                Income vs Expenses
+              </h2>
+              <p className="text-xs text-gray-500">Last 6 months</p>
+            </div>
+            <div className="flex items-center gap-3 text-xs">
+              <span className="flex items-center gap-1.5 text-gray-600">
+                <span className="w-2.5 h-2.5 rounded-sm bg-brand-500 inline-block" />
+                Income
+              </span>
+              <span className="flex items-center gap-1.5 text-gray-600">
+                <span className="w-2.5 h-2.5 rounded-sm bg-rose-400 inline-block" />
+                Expense
+              </span>
+            </div>
+          </div>
+          <MonthBars months={monthly} />
+          <div className="mt-4 grid grid-cols-3 gap-3 pt-4 border-t border-gray-100">
+            <div>
+              <p className="text-[11px] uppercase tracking-wide text-gray-500 font-semibold">
+                Best month
+              </p>
+              <p className="text-sm font-bold text-gray-800 mt-0.5">
+                {monthly.length
+                  ? monthly.reduce(
+                      (a, b) => (b.income > a.income ? b : a),
+                      monthly[0]
+                    ).label
+                  : "—"}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] uppercase tracking-wide text-gray-500 font-semibold">
+                Avg income
+              </p>
+              <p className="text-sm font-bold text-brand-700 mt-0.5">
+                {formatCurrency(
+                  monthly.reduce((s, m) => s + m.income, 0) /
+                    Math.max(1, monthly.length)
+                )}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] uppercase tracking-wide text-gray-500 font-semibold">
+                Avg expense
+              </p>
+              <p className="text-sm font-bold text-rose-700 mt-0.5">
+                {formatCurrency(
+                  monthly.reduce((s, m) => s + m.expense, 0) /
+                    Math.max(1, monthly.length)
+                )}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-base font-semibold text-gray-800">
+                Expense Breakdown
+              </h2>
+              <p className="text-xs text-gray-500">By category</p>
+            </div>
+            <FiPieChart className="text-gray-400" />
+          </div>
+          {expenseBreakdown.length === 0 ? (
+            <div className="py-10 text-center text-sm text-gray-400">
+              No expenses in this period
+            </div>
+          ) : (
+            <div className="flex flex-col items-center">
+              <Donut data={expenseBreakdown} />
+              <ul className="w-full mt-4 space-y-1.5">
+                {expenseBreakdown.slice(0, 5).map((d, i) => {
+                  const pct = totals.expense
+                    ? (d.value / totals.expense) * 100
+                    : 0;
+                  return (
+                    <li
+                      key={i}
+                      className="flex items-center justify-between text-sm"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-2.5 h-2.5 rounded-sm shrink-0"
+                          style={{ background: d.color }}
+                        />
+                        <span className="text-gray-700 truncate">{d.label}</span>
+                      </span>
+                      <span className="text-gray-500 shrink-0 ml-2">
+                        {formatCurrency(d.value)}{" "}
+                        <span className="text-gray-400">
+                          ({pct.toFixed(0)}%)
+                        </span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="card">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-base font-semibold text-gray-800">
+                Collection Health
+              </h2>
+              <p className="text-xs text-gray-500">Received vs due</p>
+            </div>
+            <FiTarget className="text-gray-400" />
+          </div>
+          <div className="flex items-center gap-4">
+            <ProgressRing
+              percent={totals.collectionRate}
+              color={
+                totals.collectionRate >= 80
+                  ? "#059669"
+                  : totals.collectionRate >= 50
+                  ? "#d97706"
+                  : "#e11d48"
+              }
+            />
+            <div className="flex-1 min-w-0 space-y-2">
+              <div>
+                <p className="text-xs text-gray-500">Due</p>
+                <p className="text-sm font-bold text-gray-800">
+                  {formatCurrency(totals.due)}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-500">Received</p>
+                <p className="text-sm font-bold text-brand-700">
+                  {formatCurrency(totals.received)}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-500">Outstanding</p>
+                <p className="text-sm font-bold text-amber-700">
+                  {formatCurrency(Math.max(0, totals.due - totals.received))}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="card lg:col-span-2">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-base font-semibold text-gray-800">
+                Top Contributors
+              </h2>
+              <p className="text-xs text-gray-500">Highest paid in period</p>
+            </div>
+            <FiAward className="text-gray-400" />
+          </div>
+          {topContributors.length === 0 ? (
+            <div className="py-8 text-center text-sm text-gray-400">
+              No payments in this period
+            </div>
+          ) : (
+            <ul className="space-y-2">
+              {topContributors.map((c, i) => {
+                const max = topContributors[0].total || 1;
+                const pct = (c.total / max) * 100;
+                const medal =
+                  i === 0
+                    ? "bg-amber-100 text-amber-700"
+                    : i === 1
+                    ? "bg-gray-100 text-gray-700"
+                    : i === 2
+                    ? "bg-orange-100 text-orange-700"
+                    : "bg-ocean-50 text-ocean-700";
+                return (
+                  <li key={c.id} className="flex items-center gap-3">
+                    <span
+                      className={`w-7 h-7 rounded-lg ${medal} text-xs font-bold flex items-center justify-center shrink-0`}
+                    >
+                      {i + 1}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="text-sm font-medium text-gray-800 truncate">
+                          {c.name}
+                        </p>
+                        <p className="text-sm font-semibold text-brand-700 shrink-0">
+                          {formatCurrency(c.total)}
+                        </p>
+                      </div>
+                      <div className="mt-1 h-1.5 rounded-full bg-gray-100 overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-brand-500 to-brand-600 rounded-full transition-all"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                      <p className="text-[11px] text-gray-400 mt-0.5">
+                        {c.count} payment{c.count > 1 ? "s" : ""}
+                      </p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="card">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h2 className="text-base font-semibold text-gray-800">
+                Pending Dues
+              </h2>
+              <p className="text-xs text-gray-500">
+                {pendingByMember.length} member
+                {pendingByMember.length === 1 ? "" : "s"} •{" "}
+                <span className="text-amber-700 font-semibold">
+                  {formatCurrency(totalPending)}
+                </span>
+              </p>
+            </div>
+            <FiAlertCircle
+              className={
+                pendingByMember.length > 0 ? "text-amber-500" : "text-gray-300"
+              }
+            />
+          </div>
+          {pendingByMember.length === 0 ? (
+            <div className="py-8 flex flex-col items-center text-center">
+              <div className="w-12 h-12 rounded-full bg-brand-50 text-brand-600 flex items-center justify-center mb-2">
+                <FiCheckCircle size={22} />
+              </div>
+              <p className="text-sm font-medium text-gray-700">All clear</p>
+              <p className="text-xs text-gray-500">No outstanding dues</p>
+            </div>
+          ) : (
+            <ul className="space-y-2 max-h-72 overflow-y-auto pr-1">
+              {pendingByMember.slice(0, 6).map((m) => (
+                <li
+                  key={m.id}
+                  className="flex items-center justify-between gap-2 p-2 rounded-lg hover:bg-amber-50/50 transition"
+                >
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-gray-800 truncate">
+                      {m.name}
+                    </p>
+                    <p className="text-[11px] text-gray-500">
+                      {m.last
+                        ? `Last: ${formatDate(m.last)}`
+                        : `${m.count} unpaid`}
+                    </p>
+                  </div>
+                  <span className="text-sm font-bold text-amber-700 shrink-0">
+                    {formatCurrency(m.due)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="card lg:col-span-2">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h2 className="text-base font-semibold text-gray-800">
+                Recent Activity
+              </h2>
+              <p className="text-xs text-gray-500">Payments and expenses</p>
+            </div>
+            <Link
+              to="/reports"
+              className="text-sm text-brand-600 hover:underline"
+            >
+              View all
+            </Link>
+          </div>
+          {recentActivity.length === 0 ? (
+            <div className="py-8 text-center text-sm text-gray-400">
+              No activity yet
+            </div>
+          ) : (
+            <ul className="divide-y divide-gray-100">
+              {recentActivity.map((a, i) => (
+                <li key={i} className="flex items-center gap-3 py-2.5">
+                  <div
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      a.type === "payment"
+                        ? "bg-brand-50 text-brand-600"
+                        : "bg-rose-50 text-rose-600"
+                    }`}
+                  >
+                    {a.type === "payment" ? (
+                      <FiArrowUp size={16} />
+                    ) : (
+                      <FiArrowDown size={16} />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-gray-800 truncate">
+                      {a.label}
+                    </p>
+                    <p className="text-xs text-gray-500 truncate">
+                      {a.sub ? `${a.sub} • ` : ""}
+                      {formatDate(a.date)}
+                    </p>
+                  </div>
+                  <div
+                    className={`text-sm font-semibold shrink-0 ${
+                      a.type === "payment" ? "text-brand-700" : "text-rose-700"
+                    }`}
+                  >
+                    {a.type === "payment" ? "+" : "−"}
+                    {formatCurrency(a.amount)}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-base font-semibold text-gray-800">Quick Links</h2>
+          <FiActivity className="text-gray-400" />
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <Link
+            to="/members"
+            className="rounded-xl border border-gray-100 p-4 hover:border-ocean-200 hover:bg-ocean-50/50 transition group"
+          >
+            <FiUsers className="text-ocean-600 group-hover:scale-110 transition" />
+            <p className="text-sm font-medium mt-2 text-gray-800">Members</p>
+            <p className="text-xs text-gray-500">{members.length} total</p>
+          </Link>
+          <Link
+            to="/payments/add"
+            className="rounded-xl border border-gray-100 p-4 hover:border-brand-200 hover:bg-brand-50/50 transition group"
+          >
+            <FiCreditCard className="text-brand-600 group-hover:scale-110 transition" />
+            <p className="text-sm font-medium mt-2 text-gray-800">Payments</p>
+            <p className="text-xs text-gray-500">{payments.length} recorded</p>
+          </Link>
+          <Link
+            to="/expenses"
+            className="rounded-xl border border-gray-100 p-4 hover:border-rose-200 hover:bg-rose-50/50 transition group"
+          >
+            <FiTrendingDown className="text-rose-600 group-hover:scale-110 transition" />
+            <p className="text-sm font-medium mt-2 text-gray-800">Expenses</p>
+            <p className="text-xs text-gray-500">{expenses.length} entries</p>
+          </Link>
+          <Link
+            to="/reports"
+            className="rounded-xl border border-gray-100 p-4 hover:border-purple-200 hover:bg-purple-50/50 transition group"
+          >
+            <FiBarChart2 className="text-purple-600 group-hover:scale-110 transition" />
+            <p className="text-sm font-medium mt-2 text-gray-800">Reports</p>
+            <p className="text-xs text-gray-500">Analytics & exports</p>
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
