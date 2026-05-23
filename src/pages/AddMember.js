@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
@@ -119,12 +119,26 @@ export default function AddMember() {
   const onChange = (e) =>
     setForm({ ...form, [e.target.name]: e.target.value });
 
+  const monthlyInputRef = useRef(null);
   const setMonthly = (v) => setForm((f) => ({ ...f, monthlyAmount: v }));
+  const focusMonthlyInput = () => {
+    const el = monthlyInputRef.current;
+    if (el) {
+      el.focus();
+      el.select?.();
+    }
+  };
   const setStatus = (v) => setForm((f) => ({ ...f, status: v }));
 
   const monthlyNum = Number(form.monthlyAmount || 0);
   const monthlyMode =
-    monthlyNum === 500 ? "500" : monthlyNum === 300 ? "300" : "other";
+    monthlyNum === 300
+      ? "300"
+      : monthlyNum === 500
+      ? "500"
+      : monthlyNum === 1000
+      ? "1000"
+      : "other";
 
   const initials = useMemo(() => {
     if (!form.name) return "?";
@@ -406,13 +420,6 @@ export default function AddMember() {
                   <div className="flex gap-2 flex-wrap">
                     <button
                       type="button"
-                      onClick={() => setMonthly(500)}
-                      className={presetCls(monthlyMode === "500")}
-                    >
-                      Rs. 500
-                    </button>
-                    <button
-                      type="button"
                       onClick={() => setMonthly(300)}
                       className={presetCls(monthlyMode === "300")}
                     >
@@ -420,25 +427,38 @@ export default function AddMember() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setMonthly("")}
+                      onClick={() => setMonthly(500)}
+                      className={presetCls(monthlyMode === "500")}
+                    >
+                      Rs. 500
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMonthly(1000)}
+                      className={presetCls(monthlyMode === "1000")}
+                    >
+                      Rs. 1000
+                    </button>
+                    <button
+                      type="button"
+                      onClick={focusMonthlyInput}
                       className={presetCls(monthlyMode === "other")}
                     >
                       Custom
                     </button>
                   </div>
-                  {monthlyMode === "other" && (
-                    <FieldIcon icon={FiDollarSign}>
-                      <input
-                        name="monthlyAmount"
-                        type="number"
-                        value={form.monthlyAmount}
-                        onChange={onChange}
-                        className="input pl-10 mt-2"
-                        placeholder="Enter custom amount"
-                        min="0"
-                      />
-                    </FieldIcon>
-                  )}
+                  <FieldIcon icon={FiDollarSign}>
+                    <input
+                      ref={monthlyInputRef}
+                      name="monthlyAmount"
+                      type="number"
+                      value={form.monthlyAmount}
+                      onChange={onChange}
+                      className="input pl-10 mt-2"
+                      placeholder="Enter amount"
+                      min="0"
+                    />
+                  </FieldIcon>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>

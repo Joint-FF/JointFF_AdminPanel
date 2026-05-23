@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   FiUsers,
@@ -18,6 +18,8 @@ import {
   FiAward,
   FiActivity,
   FiZap,
+  FiRefreshCw,
+  FiCalendar,
 } from "react-icons/fi";
 import api from "../api/api";
 import { formatCurrency, formatDate } from "../utils/format";
@@ -265,9 +267,19 @@ function DeltaPill({ delta, inverse = false }) {
   );
 }
 
+function Skeleton({ className = "" }) {
+  return (
+    <span
+      className={`inline-block bg-gradient-to-r from-gray-100 via-gray-200 to-gray-100 bg-[length:200%_100%] animate-[shimmer_1.4s_linear_infinite] rounded ${className}`}
+      style={{ animationName: "shimmer" }}
+    />
+  );
+}
+
 function KpiCard({
   title,
   value,
+  loading,
   icon: Icon,
   color = "brand",
   delta,
@@ -291,22 +303,31 @@ function KpiCard({
         >
           {Icon && <Icon size={18} />}
         </div>
-        <DeltaPill delta={delta} inverse={deltaInverse} />
+        {!loading && <DeltaPill delta={delta} inverse={deltaInverse} />}
       </div>
       <div className="mt-3">
         <p className="text-[11px] uppercase tracking-wider font-semibold text-gray-400">
           {title}
         </p>
-        <p className="text-xl font-bold text-gray-800 mt-0.5 truncate">
-          {value}
-        </p>
-        {hint && <p className="text-xs text-gray-500 mt-0.5">{hint}</p>}
+        {loading ? (
+          <Skeleton className="h-6 w-24 mt-1" />
+        ) : (
+          <p className="text-xl font-bold text-gray-800 mt-0.5 truncate">
+            {value}
+          </p>
+        )}
+        {loading ? (
+          <Skeleton className="h-3 w-16 mt-2" />
+        ) : (
+          hint && <p className="text-xs text-gray-500 mt-0.5">{hint}</p>
+        )}
       </div>
-      {spark && spark.length > 1 && (
+      {!loading && spark && spark.length > 1 && (
         <div className="mt-2">
           <Sparkline values={spark} width={140} height={26} color={sparkColor || "#059669"} />
         </div>
       )}
+      {loading && <Skeleton className="h-7 w-full mt-3" />}
     </div>
   );
 }
@@ -361,13 +382,22 @@ export default function Dashboard() {
   const [expenses, setExpenses] = useState(cached?.expenses || []);
   const [lastUpdated, setLastUpdated] = useState(cached?.ts || null);
 
-  useEffect(() => {
-    let live = true;
-    const fresh = cached && Date.now() - (cached.ts || 0) < CACHE_TTL_MS;
-    if (fresh) return;
+  const fetchAll = useCallback(
+    async ({ force = false } = {}) => {
+      const local = readCache();
+      const fresh =
+        !force && local && Date.now() - (local.ts || 0) < CACHE_TTL_MS;
+      if (fresh) {
+        setMembers(local.members || []);
+        setPayments(local.payments || []);
+        setExpenses(local.expenses || []);
+        setLastUpdated(local.ts || null);
+        setLoading(false);
+        return;
+      }
 
-    (async () => {
-      if (cached) setRefreshing(true);
+      if (local && !force) setRefreshing(true);
+      else if (force) setRefreshing(true);
       else setLoading(true);
 
       const [m, p, e] = await Promise.all([
@@ -375,15 +405,14 @@ export default function Dashboard() {
         api.getPayments(),
         api.getExpenses(),
       ]);
-      if (!live) return;
 
       const next = {
         members:
-          m?.success && Array.isArray(m.data) ? m.data : cached?.members || [],
+          m?.success && Array.isArray(m.data) ? m.data : local?.members || [],
         payments:
-          p?.success && Array.isArray(p.data) ? p.data : cached?.payments || [],
+          p?.success && Array.isArray(p.data) ? p.data : local?.payments || [],
         expenses:
-          e?.success && Array.isArray(e.data) ? e.data : cached?.expenses || [],
+          e?.success && Array.isArray(e.data) ? e.data : local?.expenses || [],
       };
       setMembers(next.members);
       setPayments(next.payments);
@@ -392,22 +421,13 @@ export default function Dashboard() {
       setLastUpdated(Date.now());
       setLoading(false);
       setRefreshing(false);
-    })();
+    },
+    []
+  );
 
-    if (!cached) {
-      api.getDashboard().then((d) => {
-        if (!live || !d?.success || !d.data) return;
-        if (Array.isArray(d.data.recentPayments) && payments.length === 0) {
-          setPayments(d.data.recentPayments);
-        }
-      });
-    }
-
-    return () => {
-      live = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  useEffect(() => {
+    fetchAll();
+  }, [fetchAll]);
 
   const periodDays = PERIODS.find((p) => p.id === period).days;
 
@@ -653,12 +673,103 @@ export default function Dashboard() {
     (m) => (m.status || "Active") === "Active"
   ).length;
 
+  const glance = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const isToday = (d) => {
+      const x = new Date(d);
+      return (
+        !isNaN(x) &&
+        x.getFullYear() === today.getFullYear() &&
+        x.getMonth() === today.getMonth() &&
+        x.getDate() === today.getDate()
+      );
+    };
+    const isThisMonth = (d) => {
+      const x = new Date(d);
+      return (
+        !isNaN(x) &&
+        x.getFullYear() === today.getFullYear() &&
+        x.getMonth() === today.getMonth()
+      );
+    };
+    const isThisYear = (d) => {
+      const x = new Date(d);
+      return !isNaN(x) && x.getFullYear() === today.getFullYear();
+    };
+    const sum = (arr, key) =>
+      arr.reduce((s, x) => s + Number(x[key] || 0), 0);
+    const t = {
+      today: {
+        received: sum(payments.filter((p) => isToday(p.date)), "receivedAmount"),
+        expense: sum(expenses.filter((e) => isToday(e.date)), "amount"),
+      },
+      month: {
+        received: sum(
+          payments.filter((p) => isThisMonth(p.date)),
+          "receivedAmount"
+        ),
+        expense: sum(
+          expenses.filter((e) => isThisMonth(e.date)),
+          "amount"
+        ),
+      },
+      year: {
+        received: sum(
+          payments.filter((p) => isThisYear(p.date)),
+          "receivedAmount"
+        ),
+        expense: sum(
+          expenses.filter((e) => isThisYear(e.date)),
+          "amount"
+        ),
+      },
+    };
+    Object.values(t).forEach((g) => {
+      g.balance = g.received - g.expense;
+    });
+    return t;
+  }, [payments, expenses]);
+
+  const greeting = useMemo(() => {
+    const h = new Date().getHours();
+    if (h < 12) return "Good morning";
+    if (h < 17) return "Good afternoon";
+    return "Good evening";
+  }, []);
+
+  const projectedMonthIncome = useMemo(() => {
+    if (!monthly.length) return 0;
+    const past = monthly.slice(0, -1);
+    if (!past.length) return monthly[monthly.length - 1]?.income || 0;
+    const avg = past.reduce((s, m) => s + m.income, 0) / past.length;
+    const dayOfMonth = new Date().getDate();
+    const daysInMonth = new Date(
+      new Date().getFullYear(),
+      new Date().getMonth() + 1,
+      0
+    ).getDate();
+    const thisMonthSoFar = monthly[monthly.length - 1]?.income || 0;
+    const projected = Math.max(
+      thisMonthSoFar,
+      (thisMonthSoFar / Math.max(dayOfMonth, 1)) * daysInMonth
+    );
+    return projected || avg;
+  }, [monthly]);
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-            Dashboard
+          <p className="text-[11px] uppercase tracking-[0.18em] text-gray-400 font-semibold">
+            {greeting} • {new Date().toLocaleDateString("en-US", {
+              weekday: "long",
+              month: "long",
+              day: "numeric",
+            })}
+          </p>
+          <h1 className="text-3xl font-semibold text-gray-800 leading-tight flex items-center gap-2">
+            Dashboard.
             {refreshing && (
               <span
                 className="inline-block w-3 h-3 rounded-full border-2 border-brand-500 border-t-transparent animate-spin"
@@ -666,10 +777,10 @@ export default function Dashboard() {
               />
             )}
           </h1>
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-gray-500 mt-1">
             {loading
               ? "Loading insights…"
-              : `Tracking ${members.length} members • ${payments.length} payments • ${expenses.length} expenses`}
+              : `${members.length} members • ${payments.length} payments • ${expenses.length} expenses`}
             {lastUpdated && !loading && (
               <span className="text-gray-400">
                 {" "}
@@ -679,6 +790,19 @@ export default function Dashboard() {
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => fetchAll({ force: true })}
+            disabled={loading || refreshing}
+            className="btn-outline text-sm"
+            title="Refresh data"
+          >
+            <FiRefreshCw
+              className={refreshing ? "animate-spin" : ""}
+              size={14}
+            />
+            Refresh
+          </button>
           <div className="inline-flex bg-white border border-gray-200 rounded-xl p-1 shadow-sm">
             {PERIODS.map((p) => (
               <button
@@ -703,6 +827,83 @@ export default function Dashboard() {
         </div>
       </div>
 
+      {/* At-a-glance strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {[
+          { key: "today", label: "Today", icon: FiZap, hue: "indigo" },
+          { key: "month", label: "This Month", icon: FiCalendar, hue: "brand" },
+          { key: "year", label: "This Year", icon: FiBarChart2, hue: "purple" },
+        ].map(({ key, label, icon: Icon, hue }) => {
+          const g = glance[key];
+          const hueRing =
+            hue === "indigo"
+              ? "from-indigo-50 to-white border-indigo-100"
+              : hue === "brand"
+              ? "from-brand-50 to-white border-brand-100"
+              : "from-purple-50 to-white border-purple-100";
+          const hueIcon =
+            hue === "indigo"
+              ? "bg-indigo-100 text-indigo-700"
+              : hue === "brand"
+              ? "bg-brand-100 text-brand-700"
+              : "bg-purple-100 text-purple-700";
+          return (
+            <div
+              key={key}
+              className={`rounded-2xl border bg-gradient-to-br shadow-sm p-4 ${hueRing}`}
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center ${hueIcon}`}
+                  >
+                    <Icon size={14} />
+                  </div>
+                  <p className="text-[11px] uppercase tracking-[0.16em] font-bold text-gray-600">
+                    {label}
+                  </p>
+                </div>
+                <span
+                  className={`text-[11px] font-semibold px-2 py-0.5 rounded-md ${
+                    g.balance >= 0
+                      ? "bg-emerald-50 text-emerald-700"
+                      : "bg-rose-50 text-rose-700"
+                  }`}
+                >
+                  Net {formatCurrency(g.balance)}
+                </span>
+              </div>
+              <div className="mt-3 flex items-end justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="text-[10px] uppercase tracking-wider font-semibold text-emerald-700/70">
+                    Received
+                  </p>
+                  {loading ? (
+                    <Skeleton className="h-5 w-20 mt-1" />
+                  ) : (
+                    <p className="text-lg font-extrabold text-gray-800 truncate">
+                      {formatCurrency(g.received)}
+                    </p>
+                  )}
+                </div>
+                <div className="min-w-0 text-right">
+                  <p className="text-[10px] uppercase tracking-wider font-semibold text-rose-700/70">
+                    Expense
+                  </p>
+                  {loading ? (
+                    <Skeleton className="h-5 w-20 mt-1 ml-auto" />
+                  ) : (
+                    <p className="text-lg font-extrabold text-gray-800 truncate">
+                      {formatCurrency(g.expense)}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
       {insights.length > 0 && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {insights.map((it, i) => (
@@ -714,8 +915,9 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <KpiCard
           title="Total Members"
-          value={loading ? "—" : members.length}
-          hint={loading ? "" : `${activeMembers} active`}
+          value={members.length}
+          loading={loading}
+          hint={`${activeMembers} active`}
           icon={FiUsers}
           color="ocean"
           spark={sparks.members}
@@ -723,7 +925,8 @@ export default function Dashboard() {
         />
         <KpiCard
           title="Received"
-          value={loading ? "—" : formatCurrency(totals.received)}
+          value={formatCurrency(totals.received)}
+          loading={loading}
           icon={FiTrendingUp}
           color="brand"
           delta={totals.delta.received}
@@ -732,7 +935,8 @@ export default function Dashboard() {
         />
         <KpiCard
           title="Pending"
-          value={loading ? "—" : formatCurrency(totals.pending)}
+          value={formatCurrency(totals.pending)}
+          loading={loading}
           icon={FiClock}
           color="amber"
           delta={totals.delta.pending}
@@ -742,7 +946,8 @@ export default function Dashboard() {
         />
         <KpiCard
           title="Expenses"
-          value={loading ? "—" : formatCurrency(totals.expense)}
+          value={formatCurrency(totals.expense)}
+          loading={loading}
           icon={FiTrendingDown}
           color="rose"
           delta={totals.delta.expense}
@@ -752,7 +957,8 @@ export default function Dashboard() {
         />
         <KpiCard
           title="Balance"
-          value={loading ? "—" : formatCurrency(totals.balance)}
+          value={formatCurrency(totals.balance)}
+          loading={loading}
           icon={FiDollarSign}
           color="purple"
           delta={totals.delta.balance}
@@ -782,7 +988,7 @@ export default function Dashboard() {
             </div>
           </div>
           <MonthBars months={monthly} />
-          <div className="mt-4 grid grid-cols-3 gap-3 pt-4 border-t border-gray-100">
+          <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-gray-100">
             <div>
               <p className="text-[11px] uppercase tracking-wide text-gray-500 font-semibold">
                 Best month
@@ -816,6 +1022,17 @@ export default function Dashboard() {
                   monthly.reduce((s, m) => s + m.expense, 0) /
                     Math.max(1, monthly.length)
                 )}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] uppercase tracking-wide text-gray-500 font-semibold">
+                Projected
+              </p>
+              <p
+                className="text-sm font-bold text-purple-700 mt-0.5"
+                title="Projected income by month-end based on current pace"
+              >
+                {formatCurrency(projectedMonthIncome)}
               </p>
             </div>
           </div>

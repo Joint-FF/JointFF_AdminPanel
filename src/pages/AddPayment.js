@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
@@ -16,6 +16,8 @@ import {
   FiAlertCircle,
   FiPrinter,
   FiX,
+  FiSearch,
+  FiChevronDown,
 } from "react-icons/fi";
 import api from "../api/api";
 import { todayISO, generateReceiptNo, formatCurrency } from "../utils/format";
@@ -39,8 +41,9 @@ const initial = {
   month: months[new Date().getMonth()],
   memberId: "",
   memberName: "",
+  monthlyContribution: "",
   dueAmount: "",
-  receivedAmount: "",
+  receivedAmount: 0,
   paymentMethod: "Cash",
   receivedBy: "Admin",
   status: "Paid",
@@ -77,10 +80,107 @@ function FieldIcon({ icon: Icon, children }) {
   );
 }
 
+function MemberSearchSelect({ members, value, onSelect }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const wrapRef = useRef(null);
+
+  useEffect(() => {
+    const handler = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) {
+        setOpen(false);
+        setQuery("");
+      }
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, []);
+
+  const selected = useMemo(
+    () => members.find((m) => String(m.memberId) === String(value)),
+    [members, value]
+  );
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return members;
+    return members.filter((m) =>
+      [m.memberId, m.name, m.mobile, m.familyGroup]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q))
+    );
+  }, [members, query]);
+
+  const displayLabel = selected
+    ? `${selected.memberId} — ${selected.name}`
+    : "";
+
+  return (
+    <div ref={wrapRef} className="relative">
+      <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none z-10" />
+      <FiChevronDown
+        className={`absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none transition-transform ${
+          open ? "rotate-180" : ""
+        }`}
+      />
+      <input
+        value={open ? query : displayLabel}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          if (!open) setOpen(true);
+        }}
+        onFocus={() => {
+          setQuery("");
+          setOpen(true);
+        }}
+        placeholder="Search by name, ID or mobile…"
+        className="input pl-10 pr-9"
+        autoComplete="off"
+      />
+      {open && (
+        <div className="absolute z-30 left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-xl max-h-64 overflow-y-auto">
+          {filtered.length === 0 ? (
+            <p className="px-3 py-3 text-sm text-gray-400">No members found</p>
+          ) : (
+            filtered.map((m) => {
+              const isActive = String(m.memberId) === String(value);
+              return (
+                <button
+                  key={m.memberId}
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    onSelect(m.memberId);
+                    setOpen(false);
+                    setQuery("");
+                  }}
+                  className={`w-full text-left px-3 py-2 border-b border-gray-50 last:border-b-0 hover:bg-brand-50 ${
+                    isActive ? "bg-brand-50/70" : ""
+                  }`}
+                >
+                  <p className="text-sm font-semibold text-gray-800 leading-tight">
+                    {m.name}
+                  </p>
+                  <p className="text-[11px] text-gray-500 mt-0.5">
+                    {m.memberId}
+                    {m.mobile ? ` • ${m.mobile}` : ""}
+                    {m.familyGroup ? ` • ${m.familyGroup}` : ""}
+                  </p>
+                </button>
+              );
+            })
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function AddPayment() {
   const [form, setForm] = useState(initial);
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(false);
+  const dueInputRef = useRef(null);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { receiptNo: routeReceiptNo } = useParams();
@@ -104,9 +204,14 @@ export default function AddPayment() {
           navigate("/reports");
           return;
         }
+        const memberMonthly =
+          list.find((mm) => String(mm.memberId) === String(existing.memberId))
+            ?.monthlyAmount ?? "";
         setForm((f) => ({
           ...f,
           ...existing,
+          monthlyContribution:
+            existing.monthlyContribution ?? memberMonthly,
           dueAmount: existing.dueAmount ?? "",
           receivedAmount: existing.receivedAmount ?? "",
           pendingAmount: existing.pendingAmount ?? "",
@@ -131,7 +236,13 @@ export default function AddPayment() {
   );
 
   const dueMode =
-    dueNum === 500 ? "500" : dueNum === 300 ? "300" : "other";
+    dueNum === 300
+      ? "300"
+      : dueNum === 500
+      ? "500"
+      : dueNum === 1000
+      ? "1000"
+      : "other";
 
   const selectedMember = useMemo(
     () => members.find((m) => String(m.memberId) === String(form.memberId)),
@@ -146,14 +257,42 @@ export default function AddPayment() {
         ...f,
         memberId: value,
         memberName: mem?.name || "",
+        monthlyContribution: mem?.monthlyAmount ?? "",
         dueAmount: mem?.monthlyAmount ?? "",
       }));
+      return;
+    }
+    if (name === "date") {
+      const d = value ? new Date(value) : null;
+      const monthName =
+        d && !isNaN(d.getTime()) ? months[d.getMonth()] : undefined;
+      setForm((f) => ({
+        ...f,
+        date: value,
+        ...(monthName ? { month: monthName } : {}),
+      }));
+      return;
+    }
+    if (name === "monthlyContribution") {
+      setForm((f) => ({ ...f, monthlyContribution: value, dueAmount: value }));
+      return;
+    }
+    if (name === "dueAmount") {
+      setForm((f) => ({ ...f, dueAmount: value, monthlyContribution: value }));
       return;
     }
     setForm((f) => ({ ...f, [name]: value }));
   };
 
-  const setDue = (v) => setForm((f) => ({ ...f, dueAmount: v }));
+  const setDue = (v) =>
+    setForm((f) => ({ ...f, dueAmount: v, monthlyContribution: v }));
+  const focusDueInput = () => {
+    const el = dueInputRef.current;
+    if (el) {
+      el.focus();
+      el.select?.();
+    }
+  };
   const setMethod = (v) => setForm((f) => ({ ...f, paymentMethod: v }));
   const setStatus = (v) => setForm((f) => ({ ...f, status: v }));
 
@@ -263,6 +402,8 @@ export default function AddPayment() {
                       type="date"
                       value={form.date}
                       onChange={onChange}
+                      onClick={(e) => e.currentTarget.showPicker?.()}
+                      onFocus={(e) => e.currentTarget.showPicker?.()}
                       className="input pl-10"
                     />
                   </FieldIcon>
@@ -291,19 +432,13 @@ export default function AddPayment() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <label className="label">Select Member</label>
-                  <select
-                    name="memberId"
+                  <MemberSearchSelect
+                    members={members}
                     value={form.memberId}
-                    onChange={onChange}
-                    className="input"
-                  >
-                    <option value="">Select member…</option>
-                    {members.map((m) => (
-                      <option key={m.memberId} value={m.memberId}>
-                        {m.memberId} — {m.name}
-                      </option>
-                    ))}
-                  </select>
+                    onSelect={(id) =>
+                      onChange({ target: { name: "memberId", value: id } })
+                    }
+                  />
                 </div>
                 <div>
                   <label className="label">Member Name</label>
@@ -356,15 +491,25 @@ export default function AddPayment() {
             >
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div className="md:col-span-3">
+                  <label className="label">Monthly Selected Amount</label>
+                  <FieldIcon icon={FiDollarSign}>
+                    <input
+                      name="monthlyContribution"
+                      type="number"
+                      value={form.monthlyContribution ?? ""}
+                      onChange={onChange}
+                      className="input pl-10"
+                      placeholder="Select a member to auto-fill"
+                      min="0"
+                    />
+                  </FieldIcon>
+                  <p className="text-[11px] text-gray-500 mt-1">
+                    Pre-filled from the member's profile — edit if this payment uses a different rate.
+                  </p>
+                </div>
+                <div className="md:col-span-3">
                   <label className="label">Due Amount</label>
                   <div className="flex gap-2 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() => setDue(500)}
-                      className={presetCls(dueMode === "500")}
-                    >
-                      Rs. 500
-                    </button>
                     <button
                       type="button"
                       onClick={() => setDue(300)}
@@ -374,25 +519,38 @@ export default function AddPayment() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setDue("")}
+                      onClick={() => setDue(500)}
+                      className={presetCls(dueMode === "500")}
+                    >
+                      Rs. 500
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDue(1000)}
+                      className={presetCls(dueMode === "1000")}
+                    >
+                      Rs. 1000
+                    </button>
+                    <button
+                      type="button"
+                      onClick={focusDueInput}
                       className={presetCls(dueMode === "other")}
                     >
                       Other
                     </button>
                   </div>
-                  {dueMode === "other" && (
-                    <FieldIcon icon={FiDollarSign}>
-                      <input
-                        name="dueAmount"
-                        type="number"
-                        value={form.dueAmount}
-                        onChange={onChange}
-                        className="input pl-10 mt-2"
-                        placeholder="Enter custom amount"
-                        min="0"
-                      />
-                    </FieldIcon>
-                  )}
+                  <FieldIcon icon={FiDollarSign}>
+                    <input
+                      ref={dueInputRef}
+                      name="dueAmount"
+                      type="number"
+                      value={form.dueAmount}
+                      onChange={onChange}
+                      className="input pl-10 mt-2"
+                      placeholder="Enter amount"
+                      min="0"
+                    />
+                  </FieldIcon>
                 </div>
                 <div>
                   <label className="label">Received Amount</label>

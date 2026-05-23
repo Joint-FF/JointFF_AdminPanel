@@ -54,8 +54,23 @@ function paymentMonthKey(p) {
 function monthLabel(key) {
   if (!key) return "";
   const [y, m] = key.split("-");
+  if (y === "all" && m === "all") return "All time";
+  if (y === "all") {
+    const idx = Number(m) - 1;
+    return `${MONTH_NAMES[idx] || ""} — All years`;
+  }
+  if (m === "all") return `All months — ${y}`;
   const idx = Number(m) - 1;
   return `${MONTH_NAMES[idx] || ""} ${y}`;
+}
+
+function inRange(key, reportMonth) {
+  if (!key) return false;
+  const [y, m] = String(key).split("-");
+  const [selY, selM] = String(reportMonth).split("-");
+  if (selY !== "all" && y !== selY) return false;
+  if (selM !== "all" && m !== selM) return false;
+  return true;
 }
 
 function shiftMonth(key, delta) {
@@ -174,14 +189,37 @@ export default function Reports() {
     return Array.from(new Set(all)).sort().reverse();
   }, [payments, members, reportMonth]);
 
+  const availableYears = useMemo(() => {
+    const years = new Set();
+    availableMonths.forEach((k) => {
+      const y = String(k).split("-")[0];
+      if (y) years.add(y);
+    });
+    years.add(String(new Date().getFullYear()));
+    const selectedYear = String(reportMonth).split("-")[0];
+    if (selectedYear) years.add(selectedYear);
+    return Array.from(years).sort().reverse();
+  }, [availableMonths, reportMonth]);
+
   const summary = useMemo(() => {
     const term = q.trim().toLowerCase();
+    const [selY, selM] = String(reportMonth).split("-");
+    const aggregateMode = selY === "all" || selM === "all";
     return members
       .map((m, idx) => {
         const memId = m.memberId;
-        const monthly = num(m.monthlyAmount);
         const all = payments.filter(
           (p) => p.memberId === memId || p.memberName === m.name
+        );
+        const monthPayment = all.find(
+          (p) => paymentMonthKey(p) === reportMonth
+        );
+        const monthlyFromPayment =
+          monthPayment?.monthlyContribution ?? monthPayment?.dueAmount;
+        const monthly = num(
+          monthlyFromPayment != null && monthlyFromPayment !== ""
+            ? monthlyFromPayment
+            : m.monthlyAmount
         );
         const receivedByMonth = all.reduce((acc, p) => {
           const k = paymentMonthKey(p);
@@ -190,13 +228,26 @@ export default function Reports() {
           return acc;
         }, {});
         const months = Object.keys(receivedByMonth).sort();
-        const received = num(receivedByMonth[reportMonth] || 0);
-        const priorPending = months
-          .filter((k) => k < reportMonth)
-          .reduce((s, k) => s + Math.max(0, monthly - num(receivedByMonth[k])), 0);
+        const inRangeKeys = months.filter((k) => inRange(k, reportMonth));
 
-        const pending = Math.max(0, monthly - received);
-        const excess = Math.max(0, received - monthly);
+        const received = aggregateMode
+          ? inRangeKeys.reduce((s, k) => s + num(receivedByMonth[k]), 0)
+          : num(receivedByMonth[reportMonth] || 0);
+
+        const priorPending = aggregateMode
+          ? 0
+          : months
+              .filter((k) => k < reportMonth)
+              .reduce(
+                (s, k) => s + Math.max(0, monthly - num(receivedByMonth[k])),
+                0
+              );
+
+        const expectedTotal = aggregateMode
+          ? monthly * Math.max(inRangeKeys.length, 1)
+          : monthly;
+        const pending = Math.max(0, expectedTotal - received);
+        const excess = Math.max(0, received - expectedTotal);
         const recovery = Math.min(excess, priorPending);
         const advance = Math.max(0, excess - recovery);
 
@@ -249,6 +300,8 @@ export default function Reports() {
       return summary.filter((r) => r.status === "Pending");
     if (recordFilter === "recovery")
       return summary.filter((r) => r.status === "Recovery");
+    if (recordFilter === "received")
+      return summary.filter((r) => r.received > 0);
     if (recordFilter === "cleared")
       return summary.filter((r) => r.status === "Paid" && r.totalPend <= 0);
     return summary;
@@ -277,7 +330,26 @@ export default function Reports() {
     );
   }, [filteredSummary]);
 
+  const monthExpenses = useMemo(
+    () =>
+      expenses.filter((x) => inRange(monthKeyFromDate(x.date), reportMonth)),
+    [expenses, reportMonth]
+  );
+
   const totals = useMemo(() => {
+    if (tab === "summary") {
+      const exp = monthExpenses.reduce((s, x) => s + num(x.amount), 0);
+      return {
+        received: summaryTotals.received,
+        pending: summaryTotals.totalPend,
+        exp,
+        balance: summaryTotals.received - exp,
+        receiptCount: payments.filter((p) =>
+          inRange(paymentMonthKey(p), reportMonth)
+        ).length,
+        expenseCount: monthExpenses.length,
+      };
+    }
     const received = filteredPayments.reduce(
       (s, p) => s + num(p.receivedAmount),
       0
@@ -287,8 +359,23 @@ export default function Reports() {
       0
     );
     const exp = filteredExpenses.reduce((s, x) => s + num(x.amount), 0);
-    return { received, pending, exp, balance: received - exp };
-  }, [filteredPayments, filteredExpenses]);
+    return {
+      received,
+      pending,
+      exp,
+      balance: received - exp,
+      receiptCount: filteredPayments.length,
+      expenseCount: filteredExpenses.length,
+    };
+  }, [
+    tab,
+    filteredPayments,
+    filteredExpenses,
+    summaryTotals,
+    monthExpenses,
+    payments,
+    reportMonth,
+  ]);
 
   const memberMonthlyById = useMemo(
     () =>
@@ -546,7 +633,12 @@ export default function Reports() {
           {
             title: "Received",
             value: formatCurrency(totals.received),
-            hint: `${filteredPayments.length} payment receipts`,
+            hint:
+              tab === "summary"
+                ? `${monthLabel(reportMonth)} • ${totals.receiptCount} receipt${
+                    totals.receiptCount === 1 ? "" : "s"
+                  }`
+                : `${totals.receiptCount} payment receipts`,
             icon: FiCreditCard,
             bg: "bg-gradient-to-br from-indigo-100 via-indigo-50 to-white",
             label: "text-indigo-700/80",
@@ -555,7 +647,10 @@ export default function Reports() {
           {
             title: "Pending Dues",
             value: formatCurrency(totals.pending),
-            hint: "Outstanding from members",
+            hint:
+              tab === "summary"
+                ? `Outstanding till ${monthLabel(reportMonth)}`
+                : "Outstanding from members",
             icon: FiClock,
             bg: "bg-gradient-to-br from-amber-100 via-amber-50 to-white",
             label: "text-amber-700/80",
@@ -564,7 +659,9 @@ export default function Reports() {
           {
             title: "Expenses",
             value: formatCurrency(totals.exp),
-            hint: `${filteredExpenses.length} expense entries`,
+            hint: `${totals.expenseCount} expense entr${
+              totals.expenseCount === 1 ? "y" : "ies"
+            }`,
             icon: FiTrendingDown,
             bg: "bg-gradient-to-br from-rose-100 via-rose-50 to-white",
             label: "text-rose-700/80",
@@ -588,24 +685,26 @@ export default function Reports() {
           return (
             <div
               key={c.title}
-              className={`relative rounded-2xl border border-white/60 shadow-card p-5 overflow-hidden ${c.bg}`}
+              className={`relative rounded-2xl border border-white/60 shadow-card p-4 overflow-hidden ${c.bg}`}
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
                   <p
-                    className={`text-[11px] uppercase tracking-[0.18em] font-bold ${c.label}`}
+                    className={`text-[10px] uppercase tracking-[0.16em] font-bold ${c.label}`}
                   >
                     {c.title}
                   </p>
-                  <p className="text-3xl font-extrabold text-gray-900 mt-2 leading-tight">
+                  <p className="text-xl font-extrabold text-gray-900 mt-1.5 leading-tight truncate">
                     {c.value}
                   </p>
-                  <p className="text-xs text-gray-500 mt-2">{c.hint}</p>
+                  <p className="text-[11px] text-gray-500 mt-1.5 truncate">
+                    {c.hint}
+                  </p>
                 </div>
                 <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${c.iconBg}`}
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${c.iconBg}`}
                 >
-                  <Icon size={18} />
+                  <Icon size={16} />
                 </div>
               </div>
             </div>
@@ -632,22 +731,47 @@ export default function Reports() {
             </div>
           </div>
           {tab === "summary" ? (
-            <div className="md:col-span-3 flex items-end gap-2">
-              <div className="flex-1">
-                <label className="label">Report Month</label>
+            <div className="md:col-span-3 flex items-end gap-2 flex-wrap">
+              <div className="flex-1 min-w-[120px]">
+                <label className="label">Month</label>
                 <select
-                  value={reportMonth}
-                  onChange={(e) => setReportMonth(e.target.value)}
+                  value={reportMonth.split("-")[1] || ""}
+                  onChange={(e) => {
+                    const y = reportMonth.split("-")[0] || String(new Date().getFullYear());
+                    setReportMonth(`${y}-${e.target.value}`);
+                  }}
                   className="input"
                 >
-                  {availableMonths.map((m) => (
-                    <option key={m} value={m}>
-                      {monthLabel(m)}
+                  <option value="all">All months</option>
+                  {MONTH_NAMES.map((name, idx) => {
+                    const mm = String(idx + 1).padStart(2, "0");
+                    return (
+                      <option key={mm} value={mm}>
+                        {name}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+              <div className="flex-1 min-w-[100px]">
+                <label className="label">Year</label>
+                <select
+                  value={reportMonth.split("-")[0] || ""}
+                  onChange={(e) => {
+                    const m = reportMonth.split("-")[1] || String(new Date().getMonth() + 1).padStart(2, "0");
+                    setReportMonth(`${e.target.value}-${m}`);
+                  }}
+                  className="input"
+                >
+                  <option value="all">All years</option>
+                  {availableYears.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
                     </option>
                   ))}
                 </select>
               </div>
-              <div className="flex-1">
+              <div className="flex-1 min-w-[140px]">
                 <label className="label">Status</label>
                 <select
                   value={recordFilter}
@@ -655,13 +779,23 @@ export default function Reports() {
                   className="input"
                 >
                   <option value="all">All members</option>
+                  <option value="received">Received</option>
                   <option value="pending">Pending</option>
                   <option value="recovery">Recovery</option>
                   <option value="cleared">Cleared</option>
                 </select>
               </div>
-              <button type="button" className="btn-primary h-10 px-4 text-xs">
-                <FiFilter /> Apply Filter
+              <button
+                type="button"
+                onClick={() => {
+                  setQ("");
+                  setRecordFilter("all");
+                  setReportMonth(monthKeyFromDate(new Date()));
+                }}
+                className="btn-outline h-10 px-4 text-xs"
+                title="Reset filters"
+              >
+                <FiFilter /> Reset
               </button>
             </div>
           ) : (
@@ -715,7 +849,7 @@ export default function Reports() {
         <>
         <div
           ref={cardRef}
-          className="rounded-2xl border border-gray-100 bg-white shadow-card overflow-hidden"
+          className="rounded-lg border border-gray-100 bg-white shadow-card overflow-hidden"
         >
           <div className="px-5 py-3 bg-gradient-to-r from-[#111827] via-[#17223b] to-[#111827] text-white font-medium tracking-wide text-sm flex items-center justify-between">
             <p className="text-base font-semibold">

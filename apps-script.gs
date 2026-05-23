@@ -22,7 +22,7 @@ const HEADERS = {
   ],
   Payments: [
     "receiptNo", "date", "month", "memberId", "memberName",
-    "dueAmount", "receivedAmount", "pendingAmount",
+    "monthlyContribution", "dueAmount", "receivedAmount", "pendingAmount",
     "paymentMethod", "receivedBy", "status", "notes"
   ],
   Expenses: ["date", "category", "description", "amount", "paidTo", "paymentMethod"],
