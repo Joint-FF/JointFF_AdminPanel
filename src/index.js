@@ -4,7 +4,10 @@ import { BrowserRouter } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
 import App from "./App";
 import { AuthProvider } from "./context/AuthContext";
+import { initNativeShell } from "./utils/native";
 import "./index.css";
+
+initNativeShell();
 
 const root = ReactDOM.createRoot(document.getElementById("root"));
 root.render(

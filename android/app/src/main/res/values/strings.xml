@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Family Welfare Fund</string>
+    <string name="title_activity_main">Family Welfare Fund</string>
+    <string name="package_name">com.jointff.familywelfare</string>
+    <string name="custom_url_scheme">com.jointff.familywelfare</string>
+</resources>

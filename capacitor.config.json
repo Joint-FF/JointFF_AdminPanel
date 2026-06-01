@@ -1,0 +1,15 @@
+{
+  "appId": "com.jointff.familywelfare",
+  "appName": "Family Welfare Fund",
+  "webDir": "build",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "StatusBar": {
+      "overlaysWebView": false,
+      "style": "LIGHT",
+      "backgroundColor": "#047857"
+    }
+  }
+}

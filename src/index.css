@@ -142,3 +142,549 @@ html.dark aside {
   main { padding: 0 !important; }
   aside, header { display: none !important; }
 }
+
+/* ============================================================
+   NATIVE MOBILE DESIGN SYSTEM
+   Applied ONLY when running inside Capacitor (.is-native).
+   Web admin panel is 100% untouched.
+   ============================================================ */
+
+/* ---------- Tokens ---------- */
+:root {
+  --n-bg:        #f2f4f8;
+  --n-surface:   #ffffff;
+  --n-border:    rgba(15,23,42,0.06);
+  --n-text:      #0f172a;
+  --n-muted:     #64748b;
+  --n-brand:     #059669;
+  --n-brand-700: #047857;
+  --n-radius-lg: 18px;
+  --n-radius-md: 14px;
+  --n-radius-sm: 10px;
+  --n-shadow-1:  0 1px 2px rgba(15,23,42,0.04), 0 4px 16px rgba(15,23,42,0.04);
+  --n-shadow-2:  0 4px 24px rgba(15,23,42,0.08);
+}
+
+/* ---------- Root behavior ---------- */
+html.is-native, html.is-native body {
+  overscroll-behavior-y: contain;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+html.is-native input,
+html.is-native textarea,
+html.is-native [contenteditable="true"] {
+  user-select: auto;
+  -webkit-user-select: auto;
+}
+html.is-native body {
+  padding: 0;
+  background: var(--n-bg);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--n-text);
+}
+html.is-native * { -webkit-touch-callout: none; }
+
+/* Smooth momentum scrolling everywhere */
+html.is-native, html.is-native body, html.is-native main {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Hide desktop sidebar on phone */
+html.is-native aside { display: none !important; }
+
+/* ---------- Fixed header with safe-area inside ---------- */
+html.is-native header {
+  position: fixed !important;
+  top: 0; left: 0; right: 0;
+  z-index: 40;
+  background: linear-gradient(135deg, #059669 0%, #047857 100%) !important;
+  border: 0 !important;
+  box-shadow: 0 2px 14px rgba(5,150,105,0.22);
+}
+/* iOS: use safe-area inset (covers the notch) */
+html.is-ios header { padding-top: env(safe-area-inset-top); }
+/* Android: status bar plugin keeps WebView below the bar, no inset needed.
+   If for any reason the WebView does overlay, force a sensible padding. */
+html.is-android header { padding-top: 0; }
+
+html.is-native header > div {
+  min-height: 56px;
+  padding-left: 12px !important;
+  padding-right: 12px !important;
+  gap: 8px;
+}
+html.is-native header p,
+html.is-native header span,
+html.is-native header button { color: #fff !important; }
+html.is-native header .text-gray-500,
+html.is-native header .text-gray-600 { color: rgba(255,255,255,0.82) !important; }
+html.is-native header svg { color: #fff; }
+
+/* Compact brand block (left side): smaller title, hide subtitle on phone */
+html.is-native header .text-base.font-semibold {
+  font-size: 15px !important;
+  line-height: 1.1;
+  font-weight: 700;
+  max-width: 60vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.is-native header .text-xs.text-gray-500 { display: none !important; }
+
+/* Hide bulky desktop chips on phone (theme toggle + bell + profile chip)
+   to make room for Logout. Keep them on larger phones if needed. */
+html.is-native header .hidden.sm\:flex { display: none !important; }
+html.is-native header button[title="Toggle theme"],
+html.is-native header button[aria-label="Toggle theme"] { display: none !important; }
+/* Hide notification bell (it was decorative) */
+html.is-native header button > svg[stroke-width][stroke-linecap="round"][stroke-linejoin="round"] { /* no-op safe */}
+html.is-native header > div > div:last-child > button:nth-child(2) {
+  display: none !important; /* the bell */
+}
+
+/* Logout button: icon-only on phone (text label hidden) */
+html.is-native header .btn-outline {
+  background: rgba(255,255,255,0.18) !important;
+  border-color: rgba(255,255,255,0.32) !important;
+  color: #fff !important;
+  border-radius: 10px;
+  min-height: 36px;
+  min-width: 36px;
+  padding: 6px 10px !important;
+  font-size: 0 !important;     /* hide text */
+  gap: 0 !important;
+}
+html.is-native header .btn-outline svg {
+  width: 18px !important;
+  height: 18px !important;
+}
+html.is-native header button.md\:hidden { display: none !important; }
+
+/* ---------- Main scrolling area ----------
+   Generous top padding so the page heading is never hidden behind the
+   fixed header; tight side padding so cards reach close to the edges. */
+html.is-ios main {
+  padding: calc(56px + env(safe-area-inset-top) + 16px)
+           max(10px, env(safe-area-inset-left))
+           calc(88px + env(safe-area-inset-bottom))
+           max(10px, env(safe-area-inset-right)) !important;
+  min-height: 100vh;
+}
+html.is-android main {
+  padding: 76px 10px 88px 10px !important;
+  min-height: 100vh;
+}
+
+/* Background visible behind cards — confirm gray (not white) on every screen */
+html.is-native main {
+  background: var(--n-bg) !important;
+}
+html.is-native main > div { background: transparent !important; }
+
+/* ---------- Typography scale (tight, native iOS/Material feel) ---------- */
+html.is-native h1.text-3xl { font-size: 1.375rem !important; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; }
+html.is-native h2 { letter-spacing: -0.005em; }
+html.is-native h2.text-base { font-size: 0.9375rem !important; font-weight: 600; }
+html.is-native .text-2xl { font-size: 1.25rem !important; }
+html.is-native .text-xl  { font-size: 1.05rem !important; }
+html.is-native .text-lg  { font-size: 0.95rem !important; }
+html.is-native .text-base{ font-size: 0.875rem !important; }
+html.is-native .text-sm  { font-size: 0.8125rem !important; }
+html.is-native .text-xs  { font-size: 0.7rem !important; }
+html.is-native .text-\[11px\] { font-size: 0.65rem !important; }
+html.is-native .text-\[10px\] { font-size: 0.6rem !important; }
+
+/* ---------- Surface / cards ---------- */
+html.is-native .card,
+html.is-native .table-wrap {
+  background: var(--n-surface) !important;
+  border: 1px solid var(--n-border) !important;
+  border-radius: var(--n-radius-lg) !important;
+  box-shadow: var(--n-shadow-1) !important;
+  padding: 14px !important;
+}
+html.is-native .rounded-2xl,
+html.is-native .rounded-3xl {
+  border-radius: var(--n-radius-lg) !important;
+}
+
+/* ---------- Buttons (tactile, press feedback) ---------- */
+html.is-native .btn,
+html.is-native .btn-primary,
+html.is-native .btn-secondary,
+html.is-native .btn-outline,
+html.is-native .btn-danger {
+  border-radius: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  transition: transform 80ms ease, box-shadow 120ms ease, background 120ms ease;
+}
+html.is-native .btn:active,
+html.is-native .btn-primary:active,
+html.is-native .btn-secondary:active,
+html.is-native .btn-outline:active,
+html.is-native .btn-danger:active {
+  transform: scale(0.97);
+}
+html.is-native .btn-primary {
+  background: linear-gradient(135deg, #059669, #047857) !important;
+  box-shadow: 0 6px 18px rgba(5,150,105,0.28);
+}
+html.is-native .btn-primary:active {
+  box-shadow: 0 3px 10px rgba(5,150,105,0.30);
+}
+html.is-native .btn-outline {
+  background: #fff;
+  border: 1px solid rgba(15,23,42,0.10);
+}
+/* compact buttons inside main (page-level action rows) */
+html.is-native main .btn-outline.text-sm,
+html.is-native main .btn-primary.text-sm,
+html.is-native main .btn-danger.text-sm {
+  min-height: 38px;
+  padding: 8px 12px !important;
+  font-size: 12px !important;
+}
+
+/* ---------- Inputs / forms ---------- */
+html.is-native .input {
+  min-height: 48px;
+  font-size: 16px !important;     /* prevents iOS zoom-on-focus */
+  border-radius: 14px;
+  border: 1px solid rgba(15,23,42,0.10);
+  background: #fff;
+  padding: 12px 14px;
+  box-shadow: 0 1px 2px rgba(15,23,42,0.03);
+}
+html.is-native .input:focus {
+  border-color: var(--n-brand);
+  box-shadow: 0 0 0 3px rgba(5,150,105,0.18);
+}
+html.is-native .label {
+  font-size: 12px !important;
+  font-weight: 600;
+  color: var(--n-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* ---------- Badges / status pills ---------- */
+html.is-native .badge {
+  border-radius: 999px;
+  font-weight: 600;
+  padding: 4px 10px;
+  font-size: 11px;
+}
+
+/* ---------- Dashboard-specific compact rules ---------- */
+
+/* KPI cards: 2 per row on phone */
+html.is-native .grid.grid-cols-1.sm\:grid-cols-2.lg\:grid-cols-5 {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+}
+html.is-native .grid.grid-cols-1.sm\:grid-cols-2.lg\:grid-cols-5 .card .w-10.h-10 {
+  width: 34px !important; height: 34px !important;
+  border-radius: 10px !important;
+}
+html.is-native .grid.grid-cols-1.sm\:grid-cols-2.lg\:grid-cols-5 .card .text-xl {
+  font-size: 1rem !important;
+  font-weight: 700;
+  line-height: 1.15;
+}
+/* Sparkline clamped */
+html.is-native .card svg.overflow-visible {
+  width: 100% !important;
+  max-width: 110px;
+  height: 22px !important;
+}
+
+/* At-a-glance: 1 col (full width — best readability for "Received | Expense") */
+html.is-native .grid.grid-cols-1.sm\:grid-cols-3 { gap: 10px !important; }
+html.is-native .grid.grid-cols-1.sm\:grid-cols-3 > div {
+  padding: 14px !important;
+  border-radius: var(--n-radius-lg) !important;
+}
+
+/* Insight chips */
+html.is-native .grid.grid-cols-2.lg\:grid-cols-4 > div {
+  padding: 8px 10px !important;
+  font-size: 12px !important;
+  line-height: 1.3 !important;
+  border-radius: 12px !important;
+}
+
+/* Period selector pills */
+html.is-native .inline-flex.bg-white.border {
+  border-radius: 14px;
+}
+html.is-native .inline-flex.bg-white.border button {
+  padding: 6px 12px !important;
+  font-size: 11px !important;
+  border-radius: 10px !important;
+}
+
+/* Section spacing */
+html.is-native main .space-y-6 > * + * { margin-top: 14px !important; }
+html.is-native main .space-y-4 > * + * { margin-top: 10px !important; }
+html.is-native main .space-y-3 > * + * { margin-top: 8px !important; }
+
+/* Lists (members, recent activity, top contributors, pending dues) */
+html.is-native ul.divide-y > li,
+html.is-native .card ul > li {
+  padding: 10px 0;
+}
+html.is-native .card ul > li:active {
+  background: rgba(15,23,42,0.03);
+  border-radius: 10px;
+}
+
+/* ---------- Tables — keep horizontal scroll, polish chrome ---------- */
+html.is-native .table-wrap {
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+html.is-native .table-wrap > div,
+html.is-native .table-wrap {
+  -webkit-overflow-scrolling: touch;
+}
+html.is-native .table-wrap table { font-size: 13px; }
+html.is-native .table-wrap th {
+  padding: 10px 12px !important;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+html.is-native .table-wrap td {
+  padding: 12px !important;
+}
+
+/* ---------- Truncation safety ---------- */
+html.is-native .truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+/* ---------- Modal/dialog — full-bleed on phones ---------- */
+html.is-native [role="dialog"],
+html.is-native .modal {
+  border-radius: 18px;
+}
+
+/* ---------- Page header (h1 row) on every screen ---------- */
+html.is-native main > div > .flex.items-center.justify-between:first-child {
+  gap: 10px !important;
+}
+html.is-native main h1 + p {
+  font-size: 12px;
+  color: var(--n-muted);
+}
+
+/* ---------- Tap feedback for any clickable card / link in a card ---------- */
+html.is-native .card a:active,
+html.is-native a.rounded-xl:active,
+html.is-native button:active {
+  opacity: 0.85;
+}
+
+/* ---------- Hide horizontal scrollbars where present ---------- */
+html.is-native ::-webkit-scrollbar { display: none; }
+html.is-native { scrollbar-width: none; }
+
+/* ============================================================
+   ADD-PAYMENT (and form pages) — native polish
+   ============================================================ */
+
+/* "Back" button row at top of form pages — compact and visible */
+html.is-native main > div > div > button[type="button"]:first-child {
+  font-size: 13px;
+  padding: 4px 8px;
+  margin-left: -8px;
+}
+
+/* Page h1 (Record Payment / Add Member / Edit ...) — sized for phone */
+html.is-native main h1.text-2xl {
+  font-size: 1.25rem !important;
+  font-weight: 700;
+  line-height: 1.2;
+  margin-top: 2px;
+}
+
+/* Form sections (.card with icon header) */
+html.is-native section.card {
+  padding: 14px !important;
+}
+html.is-native section.card > div:first-child {
+  padding-bottom: 10px !important;
+  margin-bottom: 12px !important;
+}
+html.is-native section.card h3.text-sm {
+  font-size: 14px !important;
+  font-weight: 700;
+}
+html.is-native section.card .text-xs {
+  font-size: 11px !important;
+}
+
+/* Field grids inside sections — single column on phone with tight gaps */
+html.is-native section.card .grid {
+  gap: 10px !important;
+}
+
+/* Label styling — uppercase tight on native */
+html.is-native section.card .label {
+  font-size: 11px !important;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--n-muted);
+  margin-bottom: 6px;
+}
+
+/* Inputs with icon prefix: keep proper left padding */
+html.is-native section.card .input.pl-10 {
+  padding-left: 40px !important;
+}
+
+/* === Preset amount buttons (Rs 300 / 500 / 1000 / Other) === */
+html.is-native section.card .flex.gap-2.flex-wrap {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px !important;
+}
+html.is-native section.card .flex.gap-2.flex-wrap > button {
+  min-width: 0 !important;
+  padding: 10px 6px !important;
+  font-size: 12px !important;
+  border-radius: 10px !important;
+  white-space: nowrap;
+}
+
+/* === Payment method buttons (Cash / Bank Transfer / UPI / Cheque / Other) ===
+   5 buttons — too many for 1 row on phone. Show as 2-col grid. */
+html.is-native section.card .flex.gap-2.flex-wrap:has(> button:nth-child(5)) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Status pills (Paid / Partial / Pending) — 3 across, full width each */
+html.is-native section.card .flex.gap-2:not(.flex-wrap) {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px !important;
+}
+html.is-native section.card .flex.gap-2:not(.flex-wrap) > button {
+  padding: 10px 6px !important;
+  font-size: 12px !important;
+  border-radius: 10px !important;
+  white-space: nowrap;
+}
+
+/* Member preview chip after select — slightly tighter on phone */
+html.is-native .rounded-xl.border.border-brand-100 {
+  padding: 10px !important;
+}
+html.is-native .rounded-xl.border.border-brand-100 .w-10.h-10 {
+  width: 36px !important;
+  height: 36px !important;
+}
+
+/* Sticky bottom action bar on form pages — save + print buttons */
+html.is-native main form > .flex.justify-end,
+html.is-native main form > .flex.gap-3 {
+  position: sticky;
+  bottom: 0;
+  background: linear-gradient(180deg, rgba(242,244,248,0) 0%, var(--n-bg) 30%);
+  padding-top: 12px;
+  padding-bottom: 6px;
+  margin-top: 8px;
+  z-index: 10;
+}
+
+/* ===== Bottom Mobile Tab Bar (rendered only when .is-native) ===== */
+.mobile-tabbar {
+  display: none;
+}
+html.is-native .mobile-tabbar {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  background: rgba(255,255,255,0.96);
+  backdrop-filter: saturate(180%) blur(12px);
+  -webkit-backdrop-filter: saturate(180%) blur(12px);
+  border-top: 1px solid rgba(15,23,42,0.08);
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom)) 4px;
+  box-shadow: 0 -6px 24px rgba(15,23,42,0.06);
+}
+html.dark.is-native .mobile-tabbar {
+  background: rgba(11,18,32,0.95);
+  border-top-color: rgba(255,255,255,0.08);
+}
+
+.mobile-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 2px;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 500;
+  border-radius: 12px;
+  text-decoration: none;
+  transition: color 0.15s ease, background 0.15s ease;
+  min-height: 56px;
+}
+.mobile-tab.is-active {
+  color: #059669;
+}
+html.dark .mobile-tab { color: #94a3b8; }
+html.dark .mobile-tab.is-active { color: #34d399; }
+
+.mobile-tab-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+.mobile-tab.is-active .mobile-tab-icon {
+  background: rgba(5,150,105,0.12);
+}
+
+/* Center "Payment" floating action button */
+.mobile-tab.is-primary {
+  position: relative;
+}
+.mobile-tab.is-primary .mobile-tab-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #059669 0%, #047857 100%);
+  color: #fff;
+  box-shadow: 0 8px 20px rgba(5,150,105,0.35);
+  margin-top: -22px;
+}
+.mobile-tab.is-primary.is-active .mobile-tab-icon {
+  background: linear-gradient(135deg, #047857 0%, #065f46 100%);
+}
+.mobile-tab.is-primary .mobile-tab-label {
+  margin-top: 2px;
+}
+
+.mobile-tab-label {
+  line-height: 1;
+}
+

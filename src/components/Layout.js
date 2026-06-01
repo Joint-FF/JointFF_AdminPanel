@@ -3,6 +3,8 @@ import { Outlet } from "react-router-dom";
 import Sidebar from "./Sidebar";
 import Navbar from "./Navbar";
 import DemoBanner from "./DemoBanner";
+import MobileTabBar from "./MobileTabBar";
+import { isNative } from "../utils/native";
 
 const COLLAPSE_KEY = "sidebar:collapsed";
 
@@ -41,6 +43,7 @@ export default function Layout() {
           <Outlet />
         </main>
       </div>
+      {isNative() && <MobileTabBar />}
     </div>
   );
 }
