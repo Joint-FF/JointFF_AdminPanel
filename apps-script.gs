@@ -26,6 +26,10 @@ const HEADERS = {
     "paymentMethod", "receivedBy", "status", "notes"
   ],
   Expenses: ["date", "category", "description", "amount", "paidTo", "paymentMethod"],
+  Notifications: [
+    "id", "date", "title", "message", "type",
+    "memberId", "memberName", "createdBy", "read"
+  ],
 };
 
 function doPost(e) {
@@ -68,6 +72,18 @@ function doPost(e) {
       case "getPayments":   result = readRows("Payments"); break;
       case "addExpense":    result = addRow("Expenses", body.expense); break;
       case "getExpenses":   result = readRows("Expenses"); break;
+      case "addNotification":
+      case "sendNotification":
+        result = addNotification(body.notification || body); break;
+      case "getNotifications":
+        ensureSheet("Notifications");
+        result = readRows("Notifications"); break;
+      case "deleteNotification":
+      case "removeNotification":
+        result = deleteNotification(body.id || (body.notification && body.notification.id)); break;
+      case "markNotificationsRead":
+      case "markNotificationRead":
+        result = markNotificationsRead(body.id); break;
       default: result = { success: false, message: "Unknown action" };
     }
 
@@ -83,6 +99,17 @@ function doPost(e) {
 
 function ss() { return SpreadsheetApp.openById(SHEET_ID); }
 function sheet(name) { return ss().getSheetByName(name); }
+function ensureSheet(name) {
+  const s = ss();
+  let sh = s.getSheetByName(name);
+  if (!sh) {
+    sh = s.insertSheet(name);
+    if (HEADERS[name]) sh.appendRow(HEADERS[name]);
+  } else if (sh.getLastRow() === 0 && HEADERS[name]) {
+    sh.appendRow(HEADERS[name]);
+  }
+  return sh;
+}
 function normKey(v) {
   return String(v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
@@ -227,6 +254,68 @@ function deletePayment(receiptNo) {
     }
   }
   return { success: false, message: "Payment not found" };
+}
+
+function addNotification(payload) {
+  if (!payload || (!payload.title && !payload.message)) {
+    return { success: false, message: "Title or message is required" };
+  }
+  const sh = ensureSheet("Notifications");
+  const type = String(payload.type || "general").toLowerCase() === "personal"
+    ? "personal" : "general";
+  const note = {
+    id: String(payload.id || ("NTF-" + Date.now())),
+    date: payload.date || new Date().toISOString(),
+    title: payload.title || "",
+    message: payload.message || "",
+    type: type,
+    memberId: type === "personal" ? String(payload.memberId || "") : "",
+    memberName: type === "personal" ? (payload.memberName || "") : "All members",
+    createdBy: payload.createdBy || "Admin",
+    read: "No",
+  };
+  const headers = HEADERS.Notifications;
+  sh.appendRow(headers.map(function (h) {
+    return note[h] !== undefined ? note[h] : "";
+  }));
+  return { success: true, data: note };
+}
+
+function deleteNotification(id) {
+  const key = String(id || "").trim();
+  if (!key) return { success: false, message: "id is required" };
+  const sh = sheet("Notifications");
+  if (!sh) return { success: false, message: "Notifications sheet not found" };
+  const values = sh.getDataRange().getValues();
+  if (values.length < 2) return { success: false, message: "Notification not found" };
+  const idCol = values[0].indexOf("id");
+  if (idCol < 0) return { success: false, message: "id column missing" };
+  for (var r = values.length - 1; r >= 1; r--) {
+    if (String(values[r][idCol]).trim() === key) {
+      sh.deleteRow(r + 1);
+      return { success: true };
+    }
+  }
+  return { success: false, message: "Notification not found" };
+}
+
+// Marks one notification read when an id is given, otherwise marks all as read.
+function markNotificationsRead(id) {
+  const sh = sheet("Notifications");
+  if (!sh) return { success: true };
+  const values = sh.getDataRange().getValues();
+  if (values.length < 2) return { success: true };
+  const headers = values[0];
+  const idCol = headers.indexOf("id");
+  const readCol = headers.indexOf("read");
+  if (readCol < 0) return { success: false, message: "read column missing" };
+  const key = String(id || "").trim();
+  for (var r = 1; r < values.length; r++) {
+    if (!key || (idCol >= 0 && String(values[r][idCol]).trim() === key)) {
+      sh.getRange(r + 1, readCol + 1).setValue("Yes");
+    }
+  }
+  return { success: true };
 }
 
 function login(body) {

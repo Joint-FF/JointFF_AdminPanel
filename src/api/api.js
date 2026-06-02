@@ -127,6 +127,19 @@ const toPaymentPayload = (p = {}) => {
   };
 };
 
+const normalizeNotification = (n = {}) => ({
+  id: pick(n, ["id", "notificationId"]) || "",
+  date: pick(n, ["date", "createdAt", "timestamp"]) || "",
+  title: pick(n, ["title", "subject"]) || "",
+  message: pick(n, ["message", "body", "text"]) || "",
+  type: String(pick(n, ["type"]) || "general").toLowerCase() === "personal"
+    ? "personal" : "general",
+  memberId: pick(n, ["memberId", "member_id"]) || "",
+  memberName: pick(n, ["memberName", "member_name", "name"]) || "",
+  createdBy: pick(n, ["createdBy", "created_by", "by"]) || "Admin",
+  read: /^(yes|true|1|read)$/i.test(String(pick(n, ["read", "isRead"]) || "")),
+});
+
 export const api = {
   login: (username, password) => callApi("login", { username, password }),
   getDashboard: () => callApi("getDashboard"),
@@ -192,6 +205,27 @@ export const api = {
   },
   addExpense: (expense) => callApi("addExpense", { expense }),
   getExpenses: () => callApi("getExpenses"),
+  sendNotification: (notification) =>
+    callWithFallback([
+      { action: "addNotification", payload: { notification } },
+      { action: "sendNotification", payload: { notification } },
+      { action: "addNotification", payload: { ...notification } },
+    ]),
+  getNotifications: async () => {
+    const res = await callApi("getNotifications");
+    if (!res?.success || !Array.isArray(res.data)) return res;
+    return { ...res, data: res.data.map(normalizeNotification) };
+  },
+  deleteNotification: (id) =>
+    callWithFallback([
+      { action: "deleteNotification", payload: { id } },
+      { action: "removeNotification", payload: { id } },
+    ]),
+  markNotificationsRead: (id) =>
+    callWithFallback([
+      { action: "markNotificationsRead", payload: { id } },
+      { action: "markNotificationRead", payload: { id } },
+    ]),
   isDemoMode,
 };
 

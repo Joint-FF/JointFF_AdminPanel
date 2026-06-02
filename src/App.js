@@ -9,6 +9,7 @@ import AddPayment from "./pages/AddPayment";
 import Receipt from "./pages/Receipt";
 import Expenses from "./pages/Expenses";
 import Reports from "./pages/Reports";
+import Notifications from "./pages/Notifications";
 import Settings from "./pages/Settings";
 import NotFound from "./pages/NotFound";
 import Layout from "./components/Layout";
@@ -41,6 +42,7 @@ export default function App() {
         <Route path="/receipt" element={<Receipt />} />
         <Route path="/expenses" element={<Expenses />} />
         <Route path="/reports" element={<Reports />} />
+        <Route path="/notifications" element={<Notifications />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<NotFound />} />
       </Route>

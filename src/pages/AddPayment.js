@@ -187,6 +187,7 @@ export default function AddPayment() {
   const queryReceiptNo = searchParams.get("receiptNo") || "";
   const editingReceiptNo = decodeURIComponent(queryReceiptNo || routeReceiptNo || "");
   const isEditMode = Boolean(queryReceiptNo || routeReceiptNo);
+  const prefillMemberId = decodeURIComponent(searchParams.get("memberId") || "");
 
   useEffect(() => {
     (async () => {
@@ -220,9 +221,22 @@ export default function AddPayment() {
           status: existing.status || "Paid",
           notes: existing.notes || "",
         }));
+      } else if (prefillMemberId) {
+        const mem = list.find(
+          (mm) => String(mm.memberId) === String(prefillMemberId)
+        );
+        if (mem) {
+          setForm((f) => ({
+            ...f,
+            memberId: mem.memberId,
+            memberName: mem.name || "",
+            monthlyContribution: mem.monthlyAmount ?? "",
+            dueAmount: mem.monthlyAmount ?? "",
+          }));
+        }
       }
     })();
-  }, [editingReceiptNo, isEditMode, navigate]);
+  }, [editingReceiptNo, isEditMode, navigate, prefillMemberId]);
 
   const dueNum = Number(form.dueAmount || 0);
   const recNum = Number(form.receivedAmount || 0);
