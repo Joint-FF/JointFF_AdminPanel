@@ -24,35 +24,15 @@ import { jsPDF } from "jspdf";
 import api from "../api/api";
 import { formatCurrency, formatDate } from "../utils/format";
 import ConfirmDialog from "../components/ConfirmDialog";
-
-const num = (v) => Number(v || 0);
-
-function monthKeyFromDate(d) {
-  if (!d) return "";
-  const x = new Date(d);
-  if (isNaN(x)) return "";
-  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}`;
-}
-
-const MONTH_NAMES = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
-];
-
-function paymentMonthKey(p) {
-  const k = monthKeyFromDate(p.date);
-  if (k) return k;
-  if (p.month) {
-    const idx = MONTH_NAMES.findIndex(
-      (m) => m.toLowerCase() === String(p.month).toLowerCase()
-    );
-    if (idx >= 0) {
-      const y = new Date().getFullYear();
-      return `${y}-${String(idx + 1).padStart(2, "0")}`;
-    }
-  }
-  return "";
-}
+import {
+  num,
+  monthKeyFromDate,
+  MONTH_NAMES,
+  paymentMonthKey,
+  inRange,
+  shiftMonth,
+  memberDueRows,
+} from "../utils/dues";
 
 function monthLabel(key) {
   if (!key) return "";
@@ -65,22 +45,6 @@ function monthLabel(key) {
   if (m === "all") return `All months — ${y}`;
   const idx = Number(m) - 1;
   return `${MONTH_NAMES[idx] || ""} ${y}`;
-}
-
-function inRange(key, reportMonth) {
-  if (!key) return false;
-  const [y, m] = String(key).split("-");
-  const [selY, selM] = String(reportMonth).split("-");
-  if (selY !== "all" && y !== selY) return false;
-  if (selM !== "all" && m !== selM) return false;
-  return true;
-}
-
-function shiftMonth(key, delta) {
-  const [y, m] = String(key || "").split("-").map(Number);
-  if (!y || !m) return key;
-  const d = new Date(y, m - 1 + delta, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
 function memberSinceLabel(joiningDate) {
@@ -99,6 +63,7 @@ function initials(name) {
     .join("") || "?";
 }
 
+// Reports page of the website. The phone app uses ReportsApp.js.
 export default function Reports() {
   const [members, setMembers] = useState([]);
   const [payments, setPayments] = useState([]);
@@ -234,136 +199,29 @@ export default function Reports() {
     const years = new Set();
     availableMonths.forEach((k) => {
       const y = String(k).split("-")[0];
-      if (y) years.add(y);
+      if (/^\d{4}$/.test(y)) years.add(y);
     });
     years.add(String(new Date().getFullYear()));
     const selectedYear = String(reportMonth).split("-")[0];
-    if (selectedYear) years.add(selectedYear);
+    if (/^\d{4}$/.test(selectedYear)) years.add(selectedYear);
     return Array.from(years).sort().reverse();
   }, [availableMonths, reportMonth]);
 
   const summary = useMemo(() => {
     const term = q.trim().toLowerCase();
-    const [selY, selM] = String(reportMonth).split("-");
-    const aggregateMode = selY === "all" || selM === "all";
-    const todayKey = monthKeyFromDate(new Date());
-    return members
-      .filter((m) => {
-        if (joinYear === "all") return true;
-        if (!m.joiningDate) return false;
-        const d = new Date(m.joiningDate);
-        if (isNaN(d)) return false;
-        return String(d.getFullYear()) === String(joinYear);
-      })
-      .map((m, idx) => {
-        const memId = m.memberId;
-        const all = payments.filter(
-          (p) => p.memberId === memId || p.memberName === m.name
-        );
-        const monthlyByKey = {};
-        all.forEach((p) => {
-          const k = paymentMonthKey(p);
-          if (!k) return;
-          const v = p.monthlyContribution ?? p.dueAmount;
-          if (v != null && v !== "") monthlyByKey[k] = num(v);
-        });
-        const fallbackMonthly = num(m.monthlyAmount);
-        const monthlyForKey = (k) =>
-          monthlyByKey[k] != null ? monthlyByKey[k] : fallbackMonthly;
-        const monthly =
-          monthlyByKey[reportMonth] != null
-            ? monthlyByKey[reportMonth]
-            : fallbackMonthly;
-        const receivedByMonth = all.reduce((acc, p) => {
-          const k = paymentMonthKey(p);
-          if (!k) return acc;
-          acc[k] = (acc[k] || 0) + num(p.receivedAmount);
-          return acc;
-        }, {});
-        const paymentMonths = Object.keys(receivedByMonth).sort();
-
-        // Billing schedule: every month from join date (or earliest payment) up to today.
-        // Used so that missed months still count toward the expected total.
-        let memberStartKey = monthKeyFromDate(m.joiningDate);
-        if (!memberStartKey) memberStartKey = paymentMonths[0] || todayKey;
-        const scheduledMonths = [];
-        if (memberStartKey && todayKey && memberStartKey <= todayKey) {
-          let cursor = memberStartKey;
-          let guard = 0;
-          while (cursor <= todayKey && guard < 480) {
-            scheduledMonths.push(cursor);
-            cursor = shiftMonth(cursor, 1);
-            guard += 1;
-          }
-        }
-        const scheduledInRange = scheduledMonths.filter((k) =>
-          inRange(k, reportMonth)
-        );
-        const inRangeKeys = paymentMonths.filter((k) => inRange(k, reportMonth));
-
-        const received = aggregateMode
-          ? inRangeKeys.reduce((s, k) => s + num(receivedByMonth[k]), 0)
-          : num(receivedByMonth[reportMonth] || 0);
-
-        const priorPending = aggregateMode
-          ? 0
-          : scheduledMonths
-              .filter((k) => k < reportMonth)
-              .reduce(
-                (s, k) =>
-                  s + Math.max(0, monthlyForKey(k) - num(receivedByMonth[k] || 0)),
-                0
-              );
-
-        const expectedTotal = aggregateMode
-          ? scheduledInRange.reduce((s, k) => s + monthlyForKey(k), 0)
-          : monthly;
-        const pending = Math.max(0, expectedTotal - received);
-        const excess = Math.max(0, received - expectedTotal);
-        const recovery = Math.min(excess, priorPending);
-        const advance = Math.max(0, excess - recovery);
-
-        const totalRecv = all.reduce((s, p) => s + num(p.receivedAmount), 0);
-        const totalPend = Math.max(0, priorPending + pending - recovery);
-        const trend = Object.entries(
-          all.reduce((acc, p) => {
-            const k = paymentMonthKey(p);
-            if (!k) return acc;
-            acc[k] = (acc[k] || 0) + num(p.receivedAmount);
-            return acc;
-          }, {})
-        )
-          .sort((a, b) => a[0].localeCompare(b[0]))
-          .slice(-6)
-          .map(([, v]) => v);
-
-        let status = "Paid";
-        if (recovery > 0) status = "Recovery";
-        else if (advance > 0) status = "Advance";
-        else if (pending > 0 || totalPend > 0) status = "Pending";
-
-        return {
-          sr: idx + 1,
-          memberId: memId,
-          name: m.name,
-          joiningDate: m.joiningDate,
-          monthly,
-          received,
-          pending,
-          recovery,
-          advance,
-          totalRecv,
-          totalPend,
-          status,
-          trend,
-        };
-      })
-      .filter((row) => {
-        if (!term) return true;
-        return [row.name, row.memberId, row.status]
-          .filter(Boolean)
-          .some((v) => String(v).toLowerCase().includes(term));
-      });
+    const inYear = members.filter((m) => {
+      if (joinYear === "all") return true;
+      if (!m.joiningDate) return false;
+      const d = new Date(m.joiningDate);
+      if (isNaN(d)) return false;
+      return String(d.getFullYear()) === String(joinYear);
+    });
+    return memberDueRows(inYear, payments, reportMonth).filter((row) => {
+      if (!term) return true;
+      return [row.name, row.memberId, row.status]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(term));
+    });
   }, [members, payments, reportMonth, q, joinYear]);
 
   const joinYears = useMemo(() => {
@@ -744,7 +602,7 @@ export default function Reports() {
             hint:
               tab === "summary"
                 ? `Outstanding till ${monthLabel(reportMonth)}`
-                : "Outstanding from members",
+                : "Pending on these receipts",
             icon: FiClock,
             bg: "bg-gradient-to-br from-amber-100 via-amber-50 to-white",
             label: "text-amber-700/80",
@@ -1002,7 +860,7 @@ export default function Reports() {
                 Collected <b className="text-amber-300">{formatCurrency(summaryTotals.received)}</b>
               </span>
               <span>
-                Outstanding <b className="text-rose-300">{formatCurrency(summaryTotals.pending)}</b>
+                Outstanding <b className="text-rose-300">{formatCurrency(summaryTotals.totalPend)}</b>
               </span>
             </div>
           </div>

@@ -17,6 +17,7 @@ import {
 } from "react-icons/fi";
 import api from "../api/api";
 import { formatCurrency, formatDate, todayISO } from "../utils/format";
+import { isNative } from "../utils/native";
 
 const initial = {
   date: todayISO(),
@@ -37,7 +38,8 @@ const CATEGORY_PRESETS = [
   "Other",
 ];
 
-const PAYMENT_METHODS = ["Cash", "Bank Transfer", "UPI", "Cheque"];
+const WEB_PAYMENT_METHODS = ["Cash", "Bank Transfer", "UPI", "Cheque"];
+const APP_PAYMENT_METHODS = ["Cash", "Easypaisa", "JazzCash", "Bank Transfer", "Cheque"];
 
 const CATEGORY_STYLES = {
   Medical: "bg-rose-50 text-rose-700 ring-rose-200",
@@ -53,6 +55,8 @@ const METHOD_STYLES = {
   Cash: "bg-emerald-50 text-emerald-700",
   "Bank Transfer": "bg-indigo-50 text-indigo-700",
   UPI: "bg-purple-50 text-purple-700",
+  Easypaisa: "bg-green-50 text-green-700",
+  JazzCash: "bg-red-50 text-red-700",
   Cheque: "bg-amber-50 text-amber-700",
 };
 
@@ -213,7 +217,7 @@ export default function Expenses() {
     <div className="space-y-5">
       {/* Header */}
       <div className="flex items-end justify-between flex-wrap gap-3">
-        <div>
+        <div className="page-head">
           <p className="text-[11px] uppercase tracking-[0.18em] text-gray-400 font-semibold">
             Welfare Fund / Expenses
           </p>
@@ -432,7 +436,7 @@ export default function Expenses() {
             <div>
               <label className="label">Payment Method</label>
               <div className="flex gap-2 flex-wrap">
-                {PAYMENT_METHODS.map((m) => (
+                {(isNative() ? APP_PAYMENT_METHODS : WEB_PAYMENT_METHODS).map((m) => (
                   <button
                     key={m}
                     type="button"

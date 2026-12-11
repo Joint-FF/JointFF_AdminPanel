@@ -1,7 +1,20 @@
 import axios from "axios";
 import { demo } from "./demoData";
 
-export const API_URL = "https://script.google.com/macros/s/AKfycbz1GrYgcG7gfaBzXW85W5Pogrv__Lj2yKlqNmXIVz8SEcdCUaDCrUmAiEuLzKoynXAMfw/exec";
+export const API_URL = "https://script.google.com/macros/s/AKfycbxygElkOXIvAMRjAHWcqth0y_1R5VoVbS-iHLTVRVGYhAeBCdZXfEP-n7drcaTOLdbpAw/exec";
+
+// Sent when the backend refuses a request because the sign-in is missing or
+// has expired. AuthContext listens for it and returns to the login page.
+export const AUTH_REQUIRED_EVENT = "fwf:auth-required";
+
+// The signed pass the backend gave us at login.
+const authToken = () => {
+  try {
+    return JSON.parse(localStorage.getItem("fwf_user") || "{}")?.token || "";
+  } catch {
+    return "";
+  }
+};
 
 const isDemoMode = () =>
   !API_URL ||
@@ -23,8 +36,13 @@ async function callApi(action, payload = {}) {
     return { success: false, message: `Demo: action "${action}" not implemented` };
   }
   try {
-    const body = JSON.stringify({ action, ...payload });
-    const res = await client.post(API_URL, body);
+    const request = { action, ...payload };
+    if (action !== "login") request.token = authToken();
+    const res = await client.post(API_URL, JSON.stringify(request));
+    // Ignore a late refusal of an old token after signing in again.
+    if (res.data?.code === "AUTH_REQUIRED" && request.token === authToken()) {
+      window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT));
+    }
     return res.data;
   } catch (err) {
     console.error(`API ${action} failed:`, err);

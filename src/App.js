@@ -7,8 +7,11 @@ import Members from "./pages/Members";
 import AddMember from "./pages/AddMember";
 import AddPayment from "./pages/AddPayment";
 import Receipt from "./pages/Receipt";
+import ReceiptApp from "./pages/ReceiptApp";
 import Expenses from "./pages/Expenses";
 import Reports from "./pages/Reports";
+import ReportsApp from "./pages/ReportsApp";
+import { isNative } from "./utils/native";
 import Notifications from "./pages/Notifications";
 import Settings from "./pages/Settings";
 import NotFound from "./pages/NotFound";
@@ -39,9 +42,9 @@ export default function App() {
         <Route path="/payments/add" element={<AddPayment />} />
         <Route path="/payments/edit" element={<AddPayment />} />
         <Route path="/payments/edit/:receiptNo" element={<AddPayment />} />
-        <Route path="/receipt" element={<Receipt />} />
+        <Route path="/receipt" element={isNative() ? <ReceiptApp /> : <Receipt />} />
         <Route path="/expenses" element={<Expenses />} />
-        <Route path="/reports" element={<Reports />} />
+        <Route path="/reports" element={isNative() ? <ReportsApp /> : <Reports />} />
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<NotFound />} />

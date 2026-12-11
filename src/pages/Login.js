@@ -34,7 +34,10 @@ export default function Login() {
     try {
       const res = await api.login(form.username, form.password);
       if (res?.success) {
-        login(res.user || { name: form.username, role: "Administrator" });
+        login({
+          ...(res.user || { name: form.username, role: "Administrator" }),
+          token: res.token,
+        });
         toast.success("Welcome back!");
         navigate("/dashboard");
       } else {

@@ -5,6 +5,7 @@ export default function ConfirmDialog({
   open,
   title = "Confirm Action",
   message = "Are you sure?",
+  note = "This action cannot be undone.",
   confirmText = "Delete",
   cancelText = "Cancel",
   loading = false,
@@ -30,7 +31,7 @@ export default function ConfirmDialog({
             </div>
             <div>
               <h3 className="text-base font-bold text-gray-900">{title}</h3>
-              <p className="text-xs text-gray-500">This action cannot be undone.</p>
+              {note && <p className="text-xs text-gray-500">{note}</p>}
             </div>
           </div>
           <button

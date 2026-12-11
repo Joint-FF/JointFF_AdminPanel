@@ -21,13 +21,16 @@ import {
 } from "react-icons/fi";
 import api from "../api/api";
 import { todayISO, generateReceiptNo, formatCurrency } from "../utils/format";
+import { isNative } from "../utils/native";
+import SavePaymentDialog from "../components/SavePaymentDialog";
 
 const months = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
 ];
 
-const PAYMENT_METHODS = ["Cash", "Bank Transfer", "UPI", "Cheque", "Other"];
+const WEB_PAYMENT_METHODS = ["Cash", "Bank Transfer", "UPI", "Cheque", "Other"];
+const APP_PAYMENT_METHODS = ["Cash", "Easypaisa", "JazzCash", "Bank Transfer", "Cheque", "Other"];
 
 const STATUS_OPTIONS = [
   { value: "Paid", color: "emerald" },
@@ -35,7 +38,8 @@ const STATUS_OPTIONS = [
   { value: "Pending", color: "rose" },
 ];
 
-const initial = {
+// A function, so every new payment gets its own receipt number and today's date.
+const newPayment = () => ({
   receiptNo: generateReceiptNo(),
   date: todayISO(),
   month: months[new Date().getMonth()],
@@ -48,7 +52,7 @@ const initial = {
   receivedBy: "Admin",
   status: "Paid",
   notes: "",
-};
+});
 
 function Section({ icon: Icon, title, subtitle, children }) {
   return (
@@ -177,10 +181,12 @@ function MemberSearchSelect({ members, value, onSelect }) {
 }
 
 export default function AddPayment() {
-  const [form, setForm] = useState(initial);
+  const [form, setForm] = useState(newPayment);
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [askSave, setAskSave] = useState(false);
   const dueInputRef = useRef(null);
+  const native = isNative();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { receiptNo: routeReceiptNo } = useParams();
@@ -307,6 +313,12 @@ export default function AddPayment() {
       el.select?.();
     }
   };
+  // Keep showing the stored method when editing a payment whose method is not in the list.
+  const baseMethods = native ? APP_PAYMENT_METHODS : WEB_PAYMENT_METHODS;
+  const paymentMethods =
+    !form.paymentMethod || baseMethods.includes(form.paymentMethod)
+      ? baseMethods
+      : [...baseMethods, form.paymentMethod];
   const setMethod = (v) => setForm((f) => ({ ...f, paymentMethod: v }));
   const setStatus = (v) => setForm((f) => ({ ...f, status: v }));
 
@@ -324,11 +336,14 @@ export default function AddPayment() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dueNum, recNum]);
 
-  const savePayment = async ({ printReceipt }) => {
-    if (!form.memberId || !form.receivedAmount) {
-      toast.error("Member and received amount are required");
-      return;
-    }
+  const isComplete = () => {
+    if (form.memberId && form.receivedAmount) return true;
+    toast.error("Member and received amount are required");
+    return false;
+  };
+
+  const savePayment = async ({ printReceipt, share = false }) => {
+    if (!isComplete()) return;
     setLoading(true);
     const payload = { ...form, pendingAmount };
     const res = isEditMode
@@ -338,9 +353,12 @@ export default function AddPayment() {
     if (res?.success) {
       toast.success(isEditMode ? "Payment updated" : "Payment saved");
       if (printReceipt) {
-        navigate("/receipt", { state: { payment: payload } });
+        navigate("/receipt", {
+          state: { payment: payload, mobile: selectedMember?.mobile || "", share },
+          replace: native, // Back should not return to a form that is already saved
+        });
       } else {
-        navigate("/reports");
+        navigate("/reports", { replace: native });
       }
     } else {
       toast.error(
@@ -352,6 +370,10 @@ export default function AddPayment() {
 
   const onSubmit = (e) => {
     e.preventDefault();
+    if (native) {
+      if (isComplete()) setAskSave(true);
+      return;
+    }
     savePayment({ printReceipt: false });
   };
 
@@ -370,7 +392,7 @@ export default function AddPayment() {
 
   return (
     <div className="space-y-5">
-      <div>
+      <div className="page-head">
         <button
           onClick={() => navigate(-1)}
           className="text-sm text-gray-500 hover:text-gray-800 inline-flex items-center gap-1.5"
@@ -620,7 +642,7 @@ export default function AddPayment() {
                 <div>
                   <label className="label">Payment Method</label>
                   <div className="flex gap-2 flex-wrap">
-                    {PAYMENT_METHODS.map((m) => (
+                    {paymentMethods.map((m) => (
                       <button
                         key={m}
                         type="button"
@@ -799,7 +821,7 @@ export default function AddPayment() {
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className={`grid gap-2 ${native ? "grid-cols-2" : "grid-cols-3"}`}>
               <button
                 type="button"
                 onClick={() => navigate("/dashboard")}
@@ -822,7 +844,8 @@ export default function AddPayment() {
                 )}
                 {loading ? "Saving…" : "Save"}
               </button>
-              <button
+              {/* The phone app offers this as "Save & share" in the save dialog. */}
+              {!native && <button
                 type="button"
                 onClick={() => savePayment({ printReceipt: true })}
                 className="btn-secondary !px-2 text-sm"
@@ -830,11 +853,21 @@ export default function AddPayment() {
                 title="Save and open printable receipt"
               >
                 <FiPrinter /> Receipt
-              </button>
+              </button>}
             </div>
           </aside>
         </div>
       </form>
+
+      <SavePaymentDialog
+        open={askSave}
+        payment={form}
+        pending={pendingAmount}
+        loading={loading}
+        onSave={() => savePayment({ printReceipt: false })}
+        onShare={() => savePayment({ printReceipt: true, share: true })}
+        onCancel={() => setAskSave(false)}
+      />
     </div>
   );
 }

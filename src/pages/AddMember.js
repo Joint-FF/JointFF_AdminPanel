@@ -79,6 +79,37 @@ function FieldIcon({ icon: Icon, children }) {
   );
 }
 
+// <input type="date"> only accepts yyyy-mm-dd. Stored joining dates can be other
+// formats, so read them the same way formatDate does and write them back as yyyy-mm-dd.
+function toDateInput(raw) {
+  if (!raw) return "";
+  const s = String(raw).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const d = new Date(s);
+  if (isNaN(d)) return "";
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate()
+  ).padStart(2, "0")}`;
+}
+
+// Members whose record has no monthly amount: use the amount on their latest payment,
+// the same fallback the Members and Reports pages use.
+function monthlyFromPayments(member, payments) {
+  const onRecord = Number(member.monthlyAmount || 0);
+  if (onRecord > 0) return onRecord;
+  let best = null;
+  payments.forEach((p) => {
+    const sameMember =
+      (member.memberId && String(p.memberId || "") === String(member.memberId)) ||
+      (member.name && p.memberName === member.name);
+    const amt = Number(p.monthlyContribution ?? p.dueAmount ?? 0);
+    if (!sameMember || !amt) return;
+    const t = new Date(p.date).getTime() || 0;
+    if (!best || t > best.t) best = { t, amt };
+  });
+  return best ? best.amt : "";
+}
+
 export default function AddMember() {
   const [form, setForm] = useState(initial);
   const [members, setMembers] = useState([]);
@@ -90,7 +121,7 @@ export default function AddMember() {
 
   useEffect(() => {
     (async () => {
-      const res = await api.getMembers();
+      const [res, pay] = await Promise.all([api.getMembers(), api.getPayments()]);
       const list = res?.success && Array.isArray(res.data) ? res.data : [];
       setMembers(list);
       if (isEditMode) {
@@ -98,11 +129,12 @@ export default function AddMember() {
           (m) => String(m.memberId).toLowerCase() === editingId.toLowerCase()
         );
         if (existing) {
+          const payments = pay?.success && Array.isArray(pay.data) ? pay.data : [];
           setForm({
             ...initial,
             ...existing,
-            monthlyAmount: existing.monthlyAmount ?? "",
-            joiningDate: existing.joiningDate || todayISO(),
+            monthlyAmount: monthlyFromPayments(existing, payments),
+            joiningDate: toDateInput(existing.joiningDate) || todayISO(),
           });
         } else {
           toast.error("Member not found");
@@ -219,9 +251,9 @@ export default function AddMember() {
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <div>
-        <nav className="flex items-center gap-1.5 text-xs text-gray-500 mb-2">
+      {/* Header. In the phone app the top bar shows it, so edit mode has nothing left here. */}
+      <div className={isEditMode ? "page-head" : undefined}>
+        <nav className="page-head flex items-center gap-1.5 text-xs text-gray-500 mb-2">
           <Link to="/dashboard" className="hover:text-brand-700">
             Dashboard
           </Link>
@@ -236,7 +268,7 @@ export default function AddMember() {
         </nav>
 
         <div className="flex items-end justify-between flex-wrap gap-3">
-          <div>
+          <div className="page-head">
             <button
               onClick={() => navigate(-1)}
               className="text-sm text-gray-500 hover:text-gray-800 inline-flex items-center gap-1.5 mb-1"

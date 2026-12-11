@@ -14,15 +14,51 @@ html, body, #root {
 body {
   margin: 0;
   font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  background: #f4f6fb;
+  background-color: #f3f5fa;
+  background-image:
+    radial-gradient(900px 420px at 100% -10%, rgba(16,185,129,0.08), transparent 60%),
+    radial-gradient(700px 380px at -10% 110%, rgba(59,130,246,0.07), transparent 60%);
+  background-attachment: fixed;
   color: #0f172a;
   -webkit-font-smoothing: antialiased;
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 html.dark body {
-  background: #0b1220;
+  background-color: #0b1220;
+  background-image:
+    radial-gradient(900px 420px at 100% -10%, rgba(16,185,129,0.10), transparent 60%),
+    radial-gradient(700px 380px at -10% 110%, rgba(59,130,246,0.08), transparent 60%);
   color: #e2e8f0;
+}
+
+/* Headings use the display face on the web panel */
+h1, h2, h3 {
+  font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  letter-spacing: -0.015em;
+}
+
+/* Slim, subtle scrollbars (web) */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb {
+  background: rgba(100,116,139,0.28);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: rgba(100,116,139,0.45); }
+::-webkit-scrollbar-track { background: transparent; }
+
+::selection { background: rgba(16,185,129,0.22); }
+
+/* Page entrance animation */
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+.page-enter { animation: page-in 0.32s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .page-enter { animation: none; }
 }
 
 html.dark .card {
@@ -30,6 +66,11 @@ html.dark .card {
   border-color: #1f2a44;
   color: #e2e8f0;
 }
+html.dark .card .text-gray-900,
+html.dark .card .text-gray-800 { color: #f1f5f9; }
+html.dark .card .text-gray-700 { color: #cbd5e1; }
+html.dark .card .fill-gray-800 { fill: #f1f5f9; }
+html.dark .card:hover { box-shadow: 0 18px 40px -16px rgba(0,0,0,0.6); }
 
 html.dark .input {
   background-color: #0f172a;
@@ -70,25 +111,28 @@ html.dark aside {
 
 @layer components {
   .card {
-    @apply bg-white rounded-2xl shadow-card p-5 border border-gray-100;
+    @apply bg-white rounded-2xl shadow-card p-5 border border-slate-200/70 transition-shadow duration-200;
+  }
+  .card:hover {
+    @apply shadow-lift;
   }
   .btn {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-medium transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-semibold transition-all duration-200 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100;
   }
   .btn-primary {
-    @apply btn bg-brand-600 text-white hover:bg-brand-700 shadow-sm;
+    @apply btn text-white bg-gradient-to-br from-brand-500 to-brand-700 shadow-glow hover:from-brand-600 hover:to-brand-800 hover:-translate-y-px;
   }
   .btn-secondary {
-    @apply btn bg-ocean-600 text-white hover:bg-ocean-700 shadow-sm;
+    @apply btn text-white bg-gradient-to-br from-ocean-500 to-ocean-700 shadow-sm hover:from-ocean-600 hover:to-ocean-800 hover:-translate-y-px;
   }
   .btn-outline {
-    @apply btn border border-gray-300 text-gray-700 bg-white hover:bg-gray-50;
+    @apply btn border border-slate-200 text-slate-700 bg-white shadow-sm hover:bg-slate-50 hover:border-slate-300;
   }
   .btn-danger {
-    @apply btn bg-red-600 text-white hover:bg-red-700;
+    @apply btn text-white bg-gradient-to-br from-rose-500 to-rose-700 shadow-sm hover:from-rose-600 hover:to-rose-800;
   }
   .input {
-    @apply w-full h-11 px-3.5 py-2 rounded-xl border border-gray-200 bg-white text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-500 transition leading-[1.25rem] box-border;
+    @apply w-full h-11 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-gray-800 placeholder-gray-400 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-slate-300 focus:outline-none focus:ring-4 focus:ring-brand-500/15 focus:border-brand-500 transition leading-[1.25rem] box-border;
   }
   textarea.input {
     @apply h-auto py-2.5;
@@ -114,26 +158,82 @@ html.dark aside {
     cursor: pointer;
   }
   .label {
-    @apply block text-sm font-medium text-gray-700 mb-1.5;
+    @apply block text-sm font-semibold text-slate-700 mb-1.5;
   }
   .table-wrap {
-    @apply overflow-x-auto rounded-2xl border border-gray-100 bg-white shadow-card;
+    @apply overflow-x-auto rounded-2xl border border-slate-200/70 bg-white shadow-card;
   }
   .table-wrap table {
     @apply min-w-full text-sm;
   }
   .table-wrap thead {
-    @apply bg-gray-50 text-gray-600;
+    @apply bg-slate-50/80 text-slate-500;
   }
   .table-wrap th {
-    @apply text-left font-semibold px-4 py-3 whitespace-nowrap;
+    @apply text-left text-[11px] uppercase tracking-wider font-bold px-4 py-3 whitespace-nowrap;
   }
   .table-wrap td {
-    @apply px-4 py-3 border-t border-gray-100 text-gray-700 whitespace-nowrap;
+    @apply px-4 py-3.5 border-t border-slate-100 text-gray-700 whitespace-nowrap;
+  }
+  .table-wrap tbody tr {
+    @apply transition-colors;
+  }
+  .table-wrap tbody tr:hover {
+    @apply bg-brand-50/40;
   }
   .badge {
-    @apply inline-flex px-2.5 py-1 rounded-full text-xs font-semibold;
+    @apply inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold ring-1 ring-inset ring-black/5;
   }
+}
+
+/* ---------- Dashboard hero banner (web only) ---------- */
+html:not(.is-native) .dash-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.5rem;
+  padding: 1.75rem 2rem;
+  color: #fff;
+  background:
+    radial-gradient(600px 240px at 85% -20%, rgba(52,211,153,0.45), transparent 60%),
+    radial-gradient(500px 220px at 10% 130%, rgba(59,130,246,0.40), transparent 60%),
+    linear-gradient(135deg, #0b1220 0%, #0f2a2a 55%, #064e3b 100%);
+  box-shadow: 0 24px 48px -24px rgba(6,78,59,0.55);
+}
+html:not(.is-native) .dash-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: linear-gradient(to left, black, transparent 70%);
+  -webkit-mask-image: linear-gradient(to left, black, transparent 70%);
+  pointer-events: none;
+}
+html:not(.is-native) .dash-hero h1 { color: #fff; font-weight: 800; }
+html:not(.is-native) .dash-hero .text-gray-400 { color: rgba(167,243,208,0.85); }
+html:not(.is-native) .dash-hero .text-gray-500 { color: rgba(226,232,240,0.75); }
+html:not(.is-native) .dash-hero .text-gray-400 .text-gray-400,
+html:not(.is-native) .dash-hero p .text-gray-400 { color: rgba(203,213,225,0.6); }
+html:not(.is-native) .dash-hero .btn-outline {
+  background: rgba(255,255,255,0.08);
+  border-color: rgba(255,255,255,0.18);
+  color: #fff;
+  box-shadow: none;
+  backdrop-filter: blur(6px);
+}
+html:not(.is-native) .dash-hero .btn-outline:hover { background: rgba(255,255,255,0.16); }
+html:not(.is-native) .dash-hero .inline-flex.bg-white.border {
+  background: rgba(255,255,255,0.08);
+  border-color: rgba(255,255,255,0.16);
+  box-shadow: none;
+}
+html:not(.is-native) .dash-hero .inline-flex.bg-white.border .text-gray-600 { color: rgba(226,232,240,0.85); }
+html:not(.is-native) .dash-hero .inline-flex.bg-white.border .text-gray-600:hover { background: rgba(255,255,255,0.08); }
+html:not(.is-native) .dash-hero .inline-flex.bg-white.border .bg-brand-600 {
+  background: #fff;
+  color: #065f46;
 }
 
 @media print {
@@ -165,6 +265,12 @@ html.dark aside {
   --n-shadow-2:  0 4px 24px rgba(15,23,42,0.08);
 }
 
+/* ---------- Undo web-only flourishes on native ---------- */
+html.is-native body { background-image: none; }
+html.is-native .card:hover { box-shadow: var(--n-shadow-1) !important; }
+html.is-native .page-enter { animation: none; }
+html.is-native .table-wrap tbody tr:hover { background: transparent; }
+
 /* ---------- Root behavior ---------- */
 html.is-native, html.is-native body {
   overscroll-behavior-y: contain;
@@ -193,7 +299,8 @@ html.is-native, html.is-native body, html.is-native main {
 }
 
 /* Hide desktop sidebar on phone */
-html.is-native aside { display: none !important; }
+/* Not panels inside pages: Record Payment and Add Member keep their Save buttons in one. */
+html.is-native aside:not(main aside) { display: none !important; }
 
 /* ---------- Fixed header with safe-area inside ---------- */
 html.is-native header {
@@ -216,24 +323,52 @@ html.is-native header > div {
   padding-right: 12px !important;
   gap: 8px;
 }
-html.is-native header p,
-html.is-native header span,
-html.is-native header button { color: #fff !important; }
-html.is-native header .text-gray-500,
-html.is-native header .text-gray-600 { color: rgba(255,255,255,0.82) !important; }
-html.is-native header svg { color: #fff; }
+/* White text is for the green bar only. The notifications panel (.hdr-panel) sits
+   inside the header but has a white background, so it keeps its own colors. */
+html.is-native header p:not(.hdr-panel *),
+html.is-native header span:not(.hdr-panel *),
+html.is-native header button:not(.hdr-panel *) { color: #fff !important; }
+html.is-native header .text-gray-500:not(.hdr-panel *),
+html.is-native header .text-gray-600:not(.hdr-panel *) { color: rgba(255,255,255,0.82) !important; }
+html.is-native header svg:not(.hdr-panel *) { color: #fff; }
+html.is-native header p.hdr-detail {
+  color: rgba(255,255,255,0.85) !important;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+html.is-native header .hdr-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  margin: 0 -8px 0 -8px;
+  border-radius: 10px;
+}
+html.is-native header .hdr-back:active { background: rgba(255,255,255,0.18); }
+/* The top bar already shows back, title and detail, so pages hide their own. */
+html.is-native .page-head { display: none !important; }
+/* Doubled class: must outrank the phone .space-y-* spacing rules. */
+html.is-native main .page-head.page-head + * { margin-top: 0 !important; }
+html.is-native header .hdr-bell {
+  background: rgba(255,255,255,0.18) !important;
+  border-color: rgba(255,255,255,0.32) !important;
+  border-radius: 10px;
+}
+html.is-ios header .hdr-panel { top: calc(70px + env(safe-area-inset-top)); }
 
 /* Compact brand block (left side): smaller title, hide subtitle on phone */
 html.is-native header .text-base.font-semibold {
   font-size: 15px !important;
-  line-height: 1.1;
+  line-height: 1.35; /* room for g and y, which overflow: hidden would cut off */
   font-weight: 700;
   max-width: 60vw;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-html.is-native header .text-xs.text-gray-500 { display: none !important; }
+html.is-native header .text-xs.text-gray-500:not(.hdr-panel *) { display: none !important; }
 
 /* Hide bulky desktop chips on phone (theme toggle + bell + profile chip)
    to make room for Logout. Keep them on larger phones if needed. */
@@ -372,7 +507,17 @@ html.is-native .input:focus {
   border-color: var(--n-brand);
   box-shadow: 0 0 0 3px rgba(5,150,105,0.18);
 }
-html.is-native select.input { padding-right: 28px; background-position: right 8px center; }
+/* Own arrow for dropdowns and dates: the built-in one sits right against the edge. */
+html.is-native select.input,
+html.is-native input[type="date"].input {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 16px 16px;
+  padding-right: 40px;
+}
 html.is-native .label {
   font-size: 10.5px !important;
   font-weight: 600;
@@ -553,7 +698,9 @@ html.is-native .overflow-auto.max-h-\[640px\] {
              calc(60px + env(safe-area-inset-bottom))
              max(8px, env(safe-area-inset-right)) !important;
   }
-  html.is-native header > div { min-height: 48px; }
+  /* height too: the bar's h-16 (64px) would cover the top of the page */
+  html.is-native header > div { height: 48px; min-height: 48px; }
+  html.is-native header .hdr-panel { top: 54px; }
   html.is-native h1.text-3xl { font-size: 1.1rem !important; }
   html.is-native main h1 + p { display: none; }
   html.is-native .mobile-tabbar {
@@ -683,8 +830,8 @@ html.is-native section.card .flex.gap-2.flex-wrap > button {
   white-space: nowrap;
 }
 
-/* === Payment method buttons (Cash / Bank Transfer / UPI / Cheque / Other) ===
-   5 buttons — too many for 1 row on phone. Show as 2-col grid. */
+/* === Payment method buttons (Cash / Easypaisa / JazzCash / ...) ===
+   Too many for 1 row on phone. Show as 2-col grid. */
 html.is-native section.card .flex.gap-2.flex-wrap:has(> button:nth-child(5)) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }

@@ -5,8 +5,10 @@ import api from "../api/api";
 export default function DemoBanner() {
   if (!api.isDemoMode()) return null;
   return (
-    <div className="no-print mb-4 flex items-start gap-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm">
-      <FiInfo className="mt-0.5 shrink-0" />
+    <div className="no-print mb-5 flex items-start gap-3 p-4 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200/80 text-amber-800 text-sm shadow-sm">
+      <span className="w-8 h-8 shrink-0 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center">
+        <FiInfo />
+      </span>
       <div>
         <p className="font-semibold">Demo mode is active</p>
         <p className="text-amber-700">

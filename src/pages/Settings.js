@@ -295,7 +295,7 @@ export default function Settings() {
     <div className="space-y-5 pb-24">
       {/* Header */}
       <div className="flex items-end justify-between flex-wrap gap-3">
-        <div>
+        <div className="page-head">
           <p className="text-xs uppercase tracking-[0.18em] text-brand-600 font-bold">
             Configuration
           </p>
