@@ -18,14 +18,13 @@ import {
   FiPlus,
   FiChevronRight,
 } from "react-icons/fi";
-import html2canvas from "html2canvas";
-import { jsPDF } from "jspdf";
 import api from "../api/api";
 import { formatCurrency, formatDate } from "../utils/format";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { deliverFile } from "../utils/exportFile";
-import { captureCard } from "../utils/captureCard";
+import { captureCard, canvasToBlob } from "../utils/captureCard";
 import ReportExportCard, { EXPORT_CARD_WIDTH } from "../components/ReportExportCard";
+import { buildReportPdf } from "../utils/reportPdf";
 import {
   num,
   monthKeyFromDate,
@@ -35,6 +34,9 @@ import {
   shiftMonth,
   memberDueRows,
 } from "../utils/dues";
+
+// Transparent margin around the shared report image, in CSS pixels (x3 in the image).
+const EXPORT_MARGIN = 48;
 
 
 function monthLabel(key) {
@@ -348,35 +350,6 @@ export default function ReportsApp() {
       .sort((a, b) => new Date(b.date) - new Date(a.date));
   }, [memberDetail, payments]);
 
-  // The export always uses the full table layout, whatever the screen size.
-  const EXPORT_WIDTH = 1040;
-
-  const captureTable = async () => {
-    const card = cardRef.current;
-    if (!card) throw new Error("Table not ready");
-    return html2canvas(card, {
-      scale: 3, // 3x so the text stays sharp when the image is shared and scaled down
-      backgroundColor: "#ffffff",
-      useCORS: true,
-      logging: false,
-      width: EXPORT_WIDTH,
-      windowWidth: EXPORT_WIDTH,
-      onclone: (doc) => {
-        const root = doc.querySelector("[data-export-root]");
-        if (!root) return;
-        root.style.width = `${EXPORT_WIDTH}px`;
-        root.querySelectorAll(".export-hide").forEach((el) => {
-          el.style.display = "none";
-        });
-        root.querySelectorAll(".export-show").forEach((el) => {
-          el.style.display = "block";
-          el.style.maxHeight = "none";
-          el.style.overflow = "visible";
-        });
-      },
-    });
-  };
-
   const filename = (ext) => `payment-records-${reportMonth}.${ext}`;
   const shareTitle = `Payment Records — ${monthLabel(reportMonth)}`;
 
@@ -384,13 +357,11 @@ export default function ReportsApp() {
   const captureImage = async () => {
     const el = exportCardRef.current;
     if (!el) throw new Error("Export not ready");
-    return captureCard(el, { windowWidth: EXPORT_CARD_WIDTH });
+    // Transparent around the card (PNG), so only the report itself shows.
+    return captureCard(el, { windowWidth: EXPORT_CARD_WIDTH + EXPORT_MARGIN * 2, backgroundColor: null });
   };
 
-  const canvasToPng = (canvas) =>
-    new Promise((resolve, reject) =>
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Capture failed"))), "image/png", 1)
-    );
+  const canvasToPng = async (canvas) => canvasToBlob(canvas, "image/png");
 
   const exportImage = async () => {
     setBusy("image");
@@ -399,7 +370,6 @@ export default function ReportsApp() {
       await deliverFile(blob, filename("png"), {
         mime: "image/png",
         title: shareTitle,
-        text: shareTitle,
       });
     } catch (err) {
       if (err && err.name !== "AbortError") {
@@ -411,47 +381,35 @@ export default function ReportsApp() {
     }
   };
 
-  // Landscape A4: the table is wide, so it prints large enough to read.
-  // Long lists split across pages.
+  // Which rows the shared report covers, shown in its header.
+  const exportScope = [
+    {
+      all: "All members",
+      pending: "Pending only",
+      recovery: "Recovery only",
+      received: "Paid this month",
+      cleared: "Fully cleared",
+    }[recordFilter] || "All members",
+    joinYear !== "all" ? `Joined ${joinYear}` : "",
+    q.trim() ? `Search "${q.trim()}"` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  // PDF: a real table (text, not a picture), sharp at any zoom. See utils/reportPdf.js.
   const exportPdf = async () => {
     setBusy("pdf");
     try {
-      const canvas = await captureTable();
-      const pdf = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4", compress: true });
-      const pageW = pdf.internal.pageSize.getWidth();
-      const pageH = pdf.internal.pageSize.getHeight();
-      const margin = 28;
-      const contentW = pageW - margin * 2;
-      const pxToPt = contentW / canvas.width;
-      const slicePx = Math.floor((pageH - margin * 2) / pxToPt);
-
-      let y = 0;
-      let firstPage = true;
-      while (y < canvas.height) {
-        const h = Math.min(slicePx, canvas.height - y);
-        const part = document.createElement("canvas");
-        part.width = canvas.width;
-        part.height = h;
-        part.getContext("2d").drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
-        if (!firstPage) pdf.addPage();
-        firstPage = false;
-        pdf.addImage(
-          part.toDataURL("image/jpeg", 0.92),
-          "JPEG",
-          margin,
-          margin,
-          contentW,
-          h * pxToPt,
-          undefined,
-          "FAST"
-        );
-        y += h;
-      }
-
+      const pdf = buildReportPdf({
+        rows: filteredSummary,
+        totals: summaryTotals,
+        monthLabel: monthLabel(reportMonth),
+        generatedAt: new Date().toLocaleString(),
+        scope: exportScope,
+      });
       await deliverFile(pdf.output("blob"), filename("pdf"), {
         mime: "application/pdf",
         title: shareTitle,
-        text: shareTitle,
       });
     } catch (err) {
       if (err && err.name !== "AbortError") {
@@ -470,7 +428,6 @@ export default function ReportsApp() {
       await deliverFile(blob, filename("png"), {
         mime: "image/png",
         title: shareTitle,
-        text: `Payment Records for ${monthLabel(reportMonth)}`,
       });
     } catch (err) {
       if (err && err.name !== "AbortError") {
@@ -506,7 +463,6 @@ export default function ReportsApp() {
       await deliverFile(blob, `payment-records-${reportMonth}.csv`, {
         mime: "text/csv",
         title: shareTitle,
-        text: shareTitle,
       });
     } catch (err) {
       if (err && err.name !== "AbortError") {
@@ -853,20 +809,24 @@ export default function ReportsApp() {
               position: "absolute",
               left: 0,
               top: 0,
-              width: EXPORT_CARD_WIDTH,
+              width: EXPORT_CARD_WIDTH + EXPORT_MARGIN * 2,
               height: 0,
               overflow: "hidden",
               pointerEvents: "none",
               zIndex: -1,
             }}
           >
-            <div ref={exportCardRef}>
+            {/* A transparent margin on all four sides, with the report as a rounded card inside it. */}
+            <div ref={exportCardRef} style={{ padding: EXPORT_MARGIN, background: "transparent" }}>
+              <div style={{ borderRadius: 14, overflow: "hidden", border: "1px solid #e2e8f0" }}>
               <ReportExportCard
                 rows={filteredSummary}
                 totals={summaryTotals}
                 monthLabel={monthLabel(reportMonth)}
                 generatedAt={new Date().toLocaleString()}
+                scope={exportScope}
               />
+              </div>
             </div>
           </div>
 

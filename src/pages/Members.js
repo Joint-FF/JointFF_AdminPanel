@@ -89,14 +89,16 @@ export default function Members() {
   const waiting = native && loading;
   const [deletingId, setDeletingId] = useState("");
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [payments, setPayments] = useState([]);
+  const [deleteProgress, setDeleteProgress] = useState("");
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [groupFilter, setGroupFilter] = useState("all");
   const [openKey, setOpenKey] = useState(null); // which phone card has its details open
 
-  useEffect(() => {
-    (async () => {
+  const loadData = async () => {
       const [res, pay] = await Promise.all([api.getMembers(), api.getPayments()]);
+      if (pay?.success) setPayments(pay.data || []);
       if (res?.success) {
         // Many member records have no monthlyAmount. Fall back to the amount on
         // each member's most recent payment (the same source the Reports page uses).
@@ -127,8 +129,18 @@ export default function Members() {
         setMembers(withAmounts);
       }
       setLoading(false);
-    })();
+  };
+
+  useEffect(() => {
+    loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const sameId = (a, b) =>
+    String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+  const targetPayments = deleteTarget
+    ? payments.filter((p) => sameId(p.memberId, deleteTarget.memberId))
+    : [];
 
   const groups = useMemo(() => {
     const set = new Set();
@@ -168,20 +180,71 @@ export default function Members() {
     });
   }, [members, q, statusFilter, groupFilter]);
 
+  // Deletes the member's payment records first, one at a time (the backend deletes
+  // one row per call, and parallel deletes could shift rows), then the member.
+  // If a payment can't be deleted, the member is kept so the delete can be retried.
   const onDelete = async () => {
-    if (!deleteTarget?.memberId || deletingId) return;
-    setDeletingId(deleteTarget.memberId);
-    const res = await api.deleteMember(deleteTarget.memberId);
+    const target = deleteTarget;
+    if (!target?.memberId || deletingId) return;
+    setDeletingId(target.memberId);
+
+    // Work from fresh data, so nothing added since the page opened is missed.
+    const fresh = await api.getPayments();
+    const all = fresh?.success ? fresh.data || [] : payments;
+    const mine = all.filter((p) => sameId(p.memberId, target.memberId));
+    // A receipt number shared with another member could delete their row instead.
+    const sharedNos = new Set(
+      all
+        .filter((p) => !sameId(p.memberId, target.memberId))
+        .map((p) => String(p.receiptNo || "").trim())
+        .filter(Boolean)
+    );
+    const deletable = mine.filter((p) => {
+      const no = String(p.receiptNo || "").trim();
+      return no && !sharedNos.has(no);
+    });
+    const skipped = mine.length - deletable.length;
+
+    // Stop before deleting anything if some of their payments can't be deleted safely.
+    let failed = 0;
+    for (let i = 0; !skipped && i < deletable.length; i++) {
+      setDeleteProgress(`Deleting payment records ${i + 1} of ${deletable.length}…`);
+      const r = await api.deletePayment(String(deletable[i].receiptNo).trim());
+      if (!r?.success) failed++;
+    }
+
+    let res = null;
+    if (!failed && !skipped) {
+      setDeleteProgress("Deleting member…");
+      res = await api.deleteMember(target.memberId);
+    }
+
+    // Everything changed: drop the Dashboard's saved copy and reload this list.
+    localStorage.removeItem("dashboard:cache:v1");
+    setDeleteProgress("Refreshing…");
+    await loadData();
+    setDeleteProgress("");
     setDeletingId("");
     setDeleteTarget(null);
 
-    if (res?.success) {
-      setMembers((prev) =>
-        prev.filter((m) => m.memberId !== deleteTarget.memberId)
+    if (failed || skipped) {
+      toast.error(
+        skipped
+          ? `${target.name || target.memberId} was not deleted, and none of their payments were: ${skipped} payment record(s) have a missing or shared receipt number. Please fix these in the Sheet and try again.`
+          : `${target.name || target.memberId} was not deleted: ${failed} payment record(s) could not be deleted. Please try again.`,
+        { duration: 8000 }
       );
-      toast.success("Member deleted successfully");
+    } else if (res?.success) {
+      toast.success(
+        deletable.length
+          ? `Member and ${deletable.length} payment record(s) deleted`
+          : "Member deleted successfully"
+      );
     } else {
-      toast.error(res?.message || "Failed to delete member");
+      toast.error(
+        (res?.message || "Failed to delete member") +
+          (deletable.length ? ` (their ${deletable.length} payment record(s) were deleted)` : "")
+      );
     }
   };
 
@@ -588,9 +651,14 @@ export default function Members() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete Member"
-        message={`Are you sure you want to delete "${
-          deleteTarget?.name || deleteTarget?.memberId || ""
-        }"? This action cannot be undone.`}
+        message={
+          deleteProgress ||
+          `Are you sure you want to delete "${deleteTarget?.name || deleteTarget?.memberId || ""}"?${
+            targetPayments.length
+              ? ` Their ${targetPayments.length} payment record(s) will be deleted too, and totals will update.`
+              : ""
+          } This action cannot be undone.`
+        }
         confirmText="Delete Member"
         loading={Boolean(deletingId)}
         onCancel={() => (deletingId ? null : setDeleteTarget(null))}

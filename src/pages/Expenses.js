@@ -17,7 +17,6 @@ import {
 } from "react-icons/fi";
 import api from "../api/api";
 import { formatCurrency, formatDate, todayISO } from "../utils/format";
-import { isNative } from "../utils/native";
 
 const initial = {
   date: todayISO(),
@@ -38,8 +37,8 @@ const CATEGORY_PRESETS = [
   "Other",
 ];
 
-const WEB_PAYMENT_METHODS = ["Cash", "Bank Transfer", "UPI", "Cheque"];
-const APP_PAYMENT_METHODS = ["Cash", "Easypaisa", "JazzCash", "Bank Transfer", "Cheque"];
+// Same list on the website and in the app. An older entry's method (e.g. UPI) is still shown.
+const PAYMENT_METHODS = ["Cash", "Easypaisa", "JazzCash", "Bank Transfer", "Cheque"];
 
 const CATEGORY_STYLES = {
   Medical: "bg-rose-50 text-rose-700 ring-rose-200",
@@ -436,7 +435,10 @@ export default function Expenses() {
             <div>
               <label className="label">Payment Method</label>
               <div className="flex gap-2 flex-wrap">
-                {(isNative() ? APP_PAYMENT_METHODS : WEB_PAYMENT_METHODS).map((m) => (
+                {(!form.paymentMethod || PAYMENT_METHODS.includes(form.paymentMethod)
+                  ? PAYMENT_METHODS
+                  : [...PAYMENT_METHODS, form.paymentMethod]
+                ).map((m) => (
                   <button
                     key={m}
                     type="button"

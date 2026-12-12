@@ -952,3 +952,78 @@ html.dark .mobile-tab.is-active { color: #34d399; }
   line-height: 1;
 }
 
+
+/* ---------- Phone app: animated splash (components/AppSplash.js) ---------- */
+.jff-splash {
+  position: fixed; inset: 0; z-index: 9999; overflow: hidden;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  color: #fff; user-select: none;
+  background: radial-gradient(120% 80% at 50% 38%, #059669 0%, #047857 38%, #064e3b 100%);
+  transition: opacity 350ms ease, transform 350ms ease;
+}
+.jff-splash-leave { opacity: 0; transform: scale(1.04); }
+.jff-splash-glow {
+  position: absolute; left: 50%; top: 40%; width: 340px; height: 340px; border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, rgba(110, 231, 183, 0.35), rgba(110, 231, 183, 0) 70%);
+  animation: jff-glow 3s ease-in-out infinite;
+}
+.jff-splash-ring {
+  position: absolute; left: 50%; top: 40%; width: 180px; height: 180px; border-radius: 50%;
+  border: 2px solid rgba(167, 243, 208, 0.35);
+  transform: translate(-50%, -50%) scale(0.6); opacity: 0;
+  animation: jff-ring 2.4s ease-out 0.6s infinite;
+}
+.jff-splash-center { position: relative; display: flex; flex-direction: column; align-items: center; margin-top: -8vh; }
+.jff-splash-mark { filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.25)); }
+.jff-splash-roof { stroke-dasharray: 330; stroke-dashoffset: 330; animation: jff-draw 0.9s cubic-bezier(0.6, 0, 0.2, 1) 0.15s forwards; }
+.jff-splash-letters { opacity: 0; transform-box: fill-box; transform-origin: center; animation: jff-pop 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.3) 0.75s forwards; }
+.jff-splash-line { transform-box: fill-box; transform-origin: center; transform: scaleX(0); animation: jff-grow 0.5s ease-out 1.2s forwards; }
+.jff-splash-title { margin-top: 18px; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; display: flex; }
+.jff-splash-title span { display: inline-block; opacity: 0; animation: jff-letter 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.4) forwards; }
+.jff-splash-tagline {
+  margin-top: 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase; color: #a7f3d0;
+  opacity: 0; animation: jff-up 0.6s ease-out 1.55s forwards;
+}
+.jff-splash-bottom {
+  position: absolute; left: 0; right: 0; bottom: calc(44px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; align-items: center;
+  opacity: 0; animation: jff-up 0.5s ease-out 1.7s forwards;
+}
+.jff-splash-bar { width: 168px; height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
+.jff-splash-bar span {
+  display: block; height: 100%; width: 100%; border-radius: 999px; transform-origin: left; transform: scaleX(0);
+  background: linear-gradient(90deg, #fde68a, #f59e0b);
+  animation: jff-load calc(var(--jff-show) - 1700ms) cubic-bezier(0.4, 0, 0.2, 1) 1.7s forwards;
+}
+.jff-splash-note { margin-top: 12px; font-size: 12px; color: rgba(236, 253, 245, 0.85); }
+.jff-dot { display: inline-block; animation: jff-dot 1s ease-in-out infinite; }
+.jff-splash-float { animation: jff-float 3s ease-in-out 1.6s infinite; }
+.jff-splash-shine { transform-box: fill-box; transform: translateX(0) skewX(-18deg); opacity: 0; animation: jff-shine 1.1s ease-in-out 1.6s 2; }
+.jff-splash-particles { position: absolute; inset: 0; pointer-events: none; }
+.jff-coin, .jff-spark { position: absolute; bottom: -30px; border-radius: 50%; opacity: 0; animation-name: jff-rise; animation-timing-function: ease-out; animation-iteration-count: infinite; }
+.jff-coin {
+  display: flex; align-items: center; justify-content: center; font-size: 7px; font-weight: 800; color: #92400e;
+  background: radial-gradient(circle at 35% 30%, #fef3c7, #fbbf24 55%, #d97706); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+.jff-spark { background: #a7f3d0; box-shadow: 0 0 8px 2px rgba(167, 243, 208, 0.6); }
+.jff-splash-version { margin-top: 2px; font-size: 10.5px; color: rgba(167, 243, 208, 0.6); }
+@keyframes jff-letter { 0% { opacity: 0; transform: translateY(14px) scale(0.8); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes jff-dot { 0%, 100% { opacity: 0.2; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
+@keyframes jff-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes jff-shine { 0% { opacity: 0; transform: translateX(0) skewX(-18deg); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateX(330px) skewX(-18deg); } }
+@keyframes jff-rise {
+  0% { opacity: 0; transform: translateY(0) rotate(0deg); }
+  15% { opacity: 0.9; }
+  100% { opacity: 0; transform: translateY(-75vh) rotate(200deg); }
+}
+@keyframes jff-draw { to { stroke-dashoffset: 0; } }
+@keyframes jff-pop { 0% { opacity: 0; transform: scale(0.6); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes jff-grow { to { transform: scaleX(1); } }
+@keyframes jff-up { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes jff-load { to { transform: scaleX(1); } }
+@keyframes jff-glow { 0%, 100% { opacity: 0.7; transform: translate(-50%, -50%) scale(1); } 50% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); } }
+@keyframes jff-ring { 0% { opacity: 0.8; transform: translate(-50%, -50%) scale(0.6); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(2.2); } }
+@media (prefers-reduced-motion: reduce) {
+  .jff-splash *, .jff-splash { animation-duration: 1ms !important; animation-delay: 0ms !important; }
+}

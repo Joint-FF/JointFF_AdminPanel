@@ -10,6 +10,8 @@ import {
   FiShare2,
 } from "react-icons/fi";
 import { formatCurrency, formatDate } from "../utils/format";
+import { deliverFile } from "../utils/exportFile";
+import { canvasToBlob } from "../utils/captureCard";
 import api from "../api/api";
 import { MONTH_NAMES, accountAtPayment, paymentMonthKey } from "../utils/ledger";
 
@@ -115,31 +117,6 @@ export default function Receipt() {
 
   const printReceipt = () => window.print();
 
-  const receiptText = () =>
-    encodeURIComponent(
-      [
-        `*Family Welfare Fund*`,
-        `Receipt: ${p.receiptNo}`,
-        `Date: ${formatDate(p.date)}`,
-        `Member: ${p.memberName} (${p.memberId})`,
-        `Method: ${p.paymentMethod}`,
-        ``,
-        `*${monthName}*`,
-        `Received: ${formatCurrency(p.receivedAmount)}`,
-        `Pending: ${formatCurrency(p.pendingAmount)}`,
-        `Status: ${p.status}`,
-        ...(account
-          ? [
-              ``,
-              `*Total till ${monthName}*`,
-              `Total received: ${formatCurrency(account.received)}`,
-              `Total pending: ${formatCurrency(account.pending)}`,
-              `Overall status: ${overallStatus}`,
-            ]
-          : []),
-      ].join("\n")
-    );
-
   // wa.me needs digits only, with the country code. The Sheet stores numbers
   // without the leading zero: 3001112233, 0300... and +92 300... all become 92300...
   const waNumber = (raw) => {
@@ -150,11 +127,24 @@ export default function Receipt() {
     return d;
   };
 
-  const shareWhatsApp = () =>
-    window.open(`https://wa.me/?text=${receiptText()}`, "_blank");
+  // WhatsApp: the receipt image only, no text. Phones get the share sheet with the
+  // image (pick WhatsApp). Computers cannot hand a file to WhatsApp, so the image is
+  // downloaded and, for "Send to member", the member's chat opens to attach it.
+  const receiptBlob = async () => {
+    const canvas = await renderCanvas();
+    return canvasToBlob(canvas, "image/png");
+  };
 
-  const shareWhatsAppToMember = () =>
-    window.open(`https://wa.me/${waNumber(mobile)}?text=${receiptText()}`, "_blank");
+  const shareWhatsApp = async () => {
+    await deliverFile(await receiptBlob(), `${p.receiptNo}.png`, { mime: "image/png", title: p.receiptNo });
+  };
+
+  const shareWhatsAppToMember = async () => {
+    const chat = window.open("about:blank", "_blank");
+    const how = await deliverFile(await receiptBlob(), `${p.receiptNo}.png`, { mime: "image/png", title: p.receiptNo });
+    if (how === "downloaded" && chat) chat.location.href = `https://wa.me/${waNumber(mobile)}`;
+    else if (chat) chat.close();
+  };
 
   const statusBadge = (status) => (
     <span

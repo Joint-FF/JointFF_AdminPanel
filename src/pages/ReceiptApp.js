@@ -5,10 +5,10 @@ import toast from "react-hot-toast";
 import { FiFileText, FiMessageCircle, FiShare2 } from "react-icons/fi";
 import api from "../api/api";
 import { formatCurrency, formatDate } from "../utils/format";
-import { memberDueRows, monthKeyFromDate, paymentMonthKey, shiftMonth, MONTH_NAMES } from "../utils/dues";
+import { memberDueRows, monthKeyFromDate, paymentMonthKey, MONTH_NAMES } from "../utils/dues";
 import { receiptInfo, rupeesInWords } from "../utils/receiptInfo";
-import { deliverFile } from "../utils/exportFile";
-import { captureCard } from "../utils/captureCard";
+import { deliverFile, shareToWhatsApp } from "../utils/exportFile";
+import { captureCard, canvasToBlob } from "../utils/captureCard";
 
 // Receipt screen of the phone app. The website uses Receipt.js.
 // The receipt itself uses inline styles, so the shared image matches the screen and is
@@ -38,29 +38,31 @@ const waNumber = (raw) => {
 function Cell({ label, value, right, wide }) {
   return (
     <div style={{ flex: wide ? 3 : 1, minWidth: 0, textAlign: right ? "right" : "left" }}>
-      <div style={{ fontSize: 12, lineHeight: "17px", color: MUTED }}>{label}</div>
-      <div style={{ fontSize: 14, lineHeight: "21px", fontWeight: 600, color: INK }}>{value}</div>
+      <div style={{ fontSize: 11, lineHeight: "15px", color: MUTED }}>{label}</div>
+      <div style={{ fontSize: 13, lineHeight: "19px", fontWeight: 600, color: INK }}>{value}</div>
     </div>
   );
 }
 
-function Amount({ label, value, color = INK, strong }) {
+// One of the three boxes for the month: Due / Received / Pending.
+function MonthBox({ label, value, color = INK, bg = "#f8fafc" }) {
   return (
-    <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "5px 0", fontSize: 14, lineHeight: "21px" }}>
-      <span style={{ color: MUTED }}>{label}</span>
-      <span style={{ color, fontWeight: strong ? 700 : 600 }}>{value}</span>
+    <div style={{ flex: 1, minWidth: 0, background: bg, borderRadius: 10, padding: "7px 6px", textAlign: "center" }}>
+      <div style={{ fontSize: 11, lineHeight: "15px", color: MUTED }}>{label}</div>
+      <div style={{ fontSize: 14, lineHeight: "20px", fontWeight: 700, color }}>{value}</div>
     </div>
   );
 }
 
 // The tear line between the two halves of the receipt.
 function TearLine() {
-  const notch = { position: "absolute", top: 0, width: 22, height: 22, borderRadius: 11, background: BACKDROP };
+  const notch = { position: "absolute", top: 0, width: 18, height: 18, borderRadius: 9, background: BACKDROP };
+  // data-notch: the shared image paints these white, to match its white margin.
   return (
-    <div style={{ position: "relative", height: 22, overflow: "hidden" }}>
-      <div style={{ ...notch, left: -11 }} />
-      <div style={{ position: "absolute", top: 10, left: 22, right: 22, borderTop: "2px dashed #cbd5e1" }} />
-      <div style={{ ...notch, right: -11 }} />
+    <div style={{ position: "relative", height: 18, overflow: "hidden" }}>
+      <div data-notch="" style={{ ...notch, left: -9 }} />
+      <div style={{ position: "absolute", top: 8, left: 18, right: 18, borderTop: "2px dashed #cbd5e1" }} />
+      <div data-notch="" style={{ ...notch, right: -9 }} />
     </div>
   );
 }
@@ -72,6 +74,13 @@ export default function ReceiptApp() {
   const cardRef = useRef(null);
   const [data, setData] = useState(null); // null while loading
   const [busy, setBusy] = useState("");
+
+  // Open at the top, so the Share / PDF / WhatsApp buttons above the receipt are in view
+  // (after saving, the long payment form would otherwise leave the page scrolled down).
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    document.querySelector("main")?.scrollTo?.(0, 0);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -86,37 +95,26 @@ export default function ReceiptApp() {
 
   const member = data?.members.find((m) => p && String(m.memberId) === String(p.memberId));
 
-  // Same dues calculation as Reports and the Dashboard. This receipt replaces its stored
-  // copy, so the totals include it even if the sheet has not caught up yet.
+  // Same dues calculation as Reports and the Dashboard, as of the end of the receipt's
+  // month (like the web receipt and that month's tab in the Sheet). This receipt replaces
+  // its stored copy, so the totals include it even if the sheet has not caught up yet.
   const account = useMemo(() => {
     if (!p || !member || !data?.payments) return null;
     const payments = data.payments.filter((x) => String(x.receiptNo) !== String(p.receiptNo)).concat(p);
-    return memberDueRows([member], payments, monthKeyFromDate(new Date()))[0];
+    return memberDueRows([member], payments, paymentMonthKey(p) || monthKeyFromDate(new Date()))[0];
   }, [data, member, p]);
 
-  // "Save & share" opens the share sheet once the totals are in. The flag is cleared
-  // first, so coming back to this screen does not open it again.
+  // "Save & share" opens the share sheet, and "Save & send on WhatsApp" (share: "whatsapp")
+  // sends the receipt to the member's WhatsApp, once the totals are in. The flag is
+  // cleared first, so coming back to this screen does not do it again.
   const shareRef = useRef(null);
+  const whatsAppRef = useRef(null);
   useEffect(() => {
     if (!state?.share || data === null) return;
+    const toWhatsApp = state.share === "whatsapp";
     navigate("/receipt", { replace: true, state: { ...state, share: false } });
-    setTimeout(() => shareRef.current?.(), 300);
+    setTimeout(() => (toWhatsApp ? whatsAppRef.current : shareRef.current)?.(), 300);
   }, [state, data, navigate]);
-
-  // What the member paid in each of the six months up to this receipt's month.
-  const recent = useMemo(() => {
-    const last = p && paymentMonthKey(p);
-    if (!last || !member || !data?.payments) return [];
-    const payments = data.payments.filter((x) => String(x.receiptNo) !== String(p.receiptNo)).concat(p);
-    const joined = monthKeyFromDate(member.joiningDate);
-    return [-5, -4, -3, -2, -1, 0]
-      .map((d) => shiftMonth(last, d))
-      .filter((key) => !joined || key >= joined)
-      .map((key) => {
-        const { received, monthly } = memberDueRows([member], payments, key)[0];
-        return { key, received, state: received <= 0 ? "none" : received >= monthly ? "full" : "part" };
-      });
-  }, [data, member, p]);
 
   if (!p) {
     return (
@@ -135,10 +133,35 @@ export default function ReceiptApp() {
   const clear = account && account.totalPend <= 0;
   const words = rupeesInWords(p.receivedAmount);
   const collector = p.receivedBy || info.signature;
-  const year = new Date(p.date).getFullYear();
-  const period = [p.month, isNaN(year) ? "" : year].filter(Boolean).join(" ");
+  // The month this payment is for, with the year the ledger counts it in, e.g.
+  // "November 2026". The heading and the totals both use it, so they always agree.
+  const [accY, accM] = (paymentMonthKey(p) || monthKeyFromDate(new Date())).split("-");
+  const accountMonth = `${MONTH_NAMES[Number(accM) - 1]} ${accY}`;
+  const period = accountMonth;
   const phone = waNumber(state?.mobile || member?.mobile);
   const title = `Receipt ${p.receiptNo}`;
+
+  // The shared image and PDF: the receipt alone on white, with the same margin on all four
+  // sides instead of the screen's gray edge.
+  // The shared image (PNG) has a transparent background around the receipt, with a
+  // small even margin; the PDF needs a solid one (JPEG has no transparency), so white.
+  const captureReceipt = ({ transparent = false } = {}) => {
+    const bg = transparent ? "transparent" : "#ffffff";
+    return captureCard(cardRef.current, {
+      backgroundColor: transparent ? null : "#ffffff",
+      onclone: (doc) => {
+        const wrap = doc.querySelector("[data-receipt-wrap]");
+        // Same total padding as on screen (24px), so the copy keeps the canvas's size.
+        if (wrap) Object.assign(wrap.style, { background: bg, padding: "12px 14px" });
+        // The tear-line notches are circles in the backdrop colour; with no backdrop
+        // they are left out.
+        doc.querySelectorAll("[data-notch]").forEach((n) => {
+          if (transparent) n.style.display = "none";
+          else n.style.background = bg;
+        });
+      },
+    });
+  };
 
   const run = (name, fn) => async () => {
     if (busy) return;
@@ -154,44 +177,35 @@ export default function ReceiptApp() {
   };
 
   const shareImage = run("image", async () => {
-    const canvas = await captureCard(cardRef.current);
-    const blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
-    if (!blob) throw new Error("Capture failed");
-    await deliverFile(blob, `${p.receiptNo}.png`, { mime: "image/png", title, text: title });
+    const canvas = await captureReceipt({ transparent: true });
+    const blob = canvasToBlob(canvas, "image/png");
+    await deliverFile(blob, `${p.receiptNo}.png`, { mime: "image/png", title });
   });
 
   shareRef.current = shareImage;
 
   const sharePdf = run("pdf", async () => {
-    const canvas = await captureCard(cardRef.current);
+    const canvas = await captureReceipt();
     const pdf = new jsPDF({ unit: "mm", format: "a5", compress: true });
     const pw = pdf.internal.pageSize.getWidth();
     const ph = pdf.internal.pageSize.getHeight();
     const k = Math.min((pw - 12) / canvas.width, (ph - 12) / canvas.height);
-    pdf.setFillColor(BACKDROP);
+    pdf.setFillColor("#ffffff");
     pdf.rect(0, 0, pw, ph, "F");
     pdf.addImage(canvas.toDataURL("image/jpeg", 0.95), "JPEG", (pw - canvas.width * k) / 2, (ph - canvas.height * k) / 2, canvas.width * k, canvas.height * k);
-    await deliverFile(pdf.output("blob"), `${p.receiptNo}.pdf`, { mime: "application/pdf", title, text: title });
+    await deliverFile(pdf.output("blob"), `${p.receiptNo}.pdf`, { mime: "application/pdf", title });
   });
 
-  const sendToMember = () => {
-    const lines = [
-      `*${info.name}*`,
-      `Receipt: ${p.receiptNo}`,
-      `Member: ${p.memberName} (${p.memberId})`,
-      `Month: ${period}`,
-      `Received: ${formatCurrency(p.receivedAmount)} (${p.status})`,
-    ];
-    if (account) {
-      lines.push(
-        "",
-        `Total received: ${formatCurrency(account.totalRecv)}`,
-        `Total pending: ${formatCurrency(account.totalPend)}`,
-        `Overall status: ${clear ? "All clear" : "Pending"}`
-      );
-    }
-    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(lines.join("\n"))}`, "_blank");
-  };
+  // WhatsApp: the receipt image, straight into the member's chat.
+  const sendToMember = run("whatsapp", async () => {
+    const canvas = await captureReceipt({ transparent: true });
+    await shareToWhatsApp(canvasToBlob(canvas, "image/png"), `${p.receiptNo}.png`, {
+      mime: "image/png",
+      title,
+      phone,
+    });
+  });
+  whatsAppRef.current = sendToMember;
 
   return (
     <div className="space-y-4">
@@ -203,103 +217,118 @@ export default function ReceiptApp() {
         <button type="button" onClick={sharePdf} disabled={loading || !!busy} className="btn-outline justify-center disabled:opacity-60">
           <FiFileText /> {busy === "pdf" ? "Preparing…" : "PDF"}
         </button>
-        <button type="button" onClick={sendToMember} disabled={loading || !phone} className="btn-outline justify-center disabled:opacity-60">
-          <FiMessageCircle /> {loading || phone ? "WhatsApp" : "No mobile"}
+        <button type="button" onClick={sendToMember} disabled={loading || !!busy} className="btn-outline justify-center disabled:opacity-60">
+          <FiMessageCircle /> {busy === "whatsapp" ? "Preparing…" : "WhatsApp"}
         </button>
       </section>
 
       {/* The gray edge is part of the shared file, so the receipt reads as a slip of paper. */}
-      <div ref={cardRef} style={{ margin: "0 -10px", padding: "14px 16px 18px", background: BACKDROP, fontFamily: FONT, color: INK }}>
+      <div ref={cardRef} data-receipt-wrap="" style={{ margin: "0 -10px", padding: "10px 14px 14px", background: BACKDROP, fontFamily: FONT, color: INK }}>
         <div style={{ maxWidth: 420, margin: "0 auto", background: "#ffffff", borderRadius: 16, overflow: "hidden", border: "1px solid #e2e8f0" }}>
           {/* Who issued it */}
-          <div style={{ background: "#065f46", color: "#ffffff", padding: "16px 20px", display: "flex", alignItems: "center", gap: 12 }}>
-            <div style={{ width: 44, height: 44, borderRadius: 12, background: "#ffffff", color: "#065f46", textAlign: "center", fontSize: 15, lineHeight: "44px", fontWeight: 800, flexShrink: 0 }}>
+          <div style={{ background: "#065f46", color: "#ffffff", padding: "12px 16px", display: "flex", alignItems: "center", gap: 10 }}>
+            <div style={{ width: 38, height: 38, borderRadius: 10, background: "#ffffff", color: "#065f46", textAlign: "center", fontSize: 13, lineHeight: "38px", fontWeight: 800, flexShrink: 0 }}>
               {info.name.split(/\s+/).slice(0, 3).map((w) => w[0]).join("").toUpperCase()}
             </div>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 17, lineHeight: "23px", fontWeight: 700 }}>{info.name}</div>
-              <div style={{ fontSize: 12, lineHeight: "17px", color: "#a7f3d0" }}>{info.contact || "Contribution receipt"}</div>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontSize: 16, lineHeight: "21px", fontWeight: 700 }}>{info.name}</div>
+              <div style={{ fontSize: 11, lineHeight: "15px", color: "#a7f3d0" }}>{info.contact || "Contribution receipt"}</div>
+            </div>
+            <div style={{ textAlign: "right", flexShrink: 0 }}>
+              <div style={{ fontSize: 10, lineHeight: "14px", color: "#a7f3d0" }}>Receipt no.</div>
+              <div style={{ fontSize: 12, lineHeight: "16px", fontWeight: 700 }}>{p.receiptNo}</div>
             </div>
           </div>
 
           {/* How much */}
-          <div style={{ padding: "20px 20px 18px", textAlign: "center" }}>
-            <div style={{ fontSize: 13, lineHeight: "18px", color: MUTED }}>Amount received for {period}</div>
-            <div style={{ fontSize: 40, lineHeight: "50px", fontWeight: 800, color: Number(p.receivedAmount) > 0 ? "#047857" : INK }}>
+          <div style={{ padding: "14px 16px 12px", textAlign: "center" }}>
+            <div style={{ fontSize: 12, lineHeight: "16px", color: MUTED }}>Amount received for {period}</div>
+            <div style={{ fontSize: 32, lineHeight: "40px", fontWeight: 800, color: Number(p.receivedAmount) > 0 ? "#047857" : INK }}>
               {formatCurrency(p.receivedAmount)}
             </div>
-            {words && <div style={{ fontSize: 13, lineHeight: "19px", color: "#334155" }}>{words}</div>}
-            <div style={{ display: "inline-block", marginTop: 12, background: status.bg, color: status.fg, borderRadius: 999, padding: "5px 18px", fontSize: 13, lineHeight: "18px", fontWeight: 700 }}>
-              {p.status}
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, flexWrap: "wrap" }}>
+              {words && <span style={{ fontSize: 12, lineHeight: "18px", color: "#334155" }}>{words}</span>}
+              <span style={{ background: status.bg, color: status.fg, borderRadius: 999, padding: "1px 10px", fontSize: 11, lineHeight: "18px", fontWeight: 700 }}>
+                {p.status}
+              </span>
             </div>
           </div>
 
           {/* Who and when */}
-          <div style={{ margin: "0 20px", padding: "14px 0", borderTop: "1px solid #e2e8f0" }}>
-            <div style={{ display: "flex", gap: 16 }}>
+          <div style={{ margin: "0 16px", padding: "10px 0", borderTop: "1px solid #e2e8f0" }}>
+            <div style={{ display: "flex", gap: 12 }}>
               <Cell label="Received from" value={p.memberName} wide />
               <Cell label="Member ID" value={p.memberId} right />
             </div>
-            <div style={{ display: "flex", gap: 16, marginTop: 12 }}>
-              <Cell label="Receipt no." value={p.receiptNo} />
-              <Cell label="Date" value={formatDate(p.date)} right />
-            </div>
-            <div style={{ display: "flex", gap: 16, marginTop: 12 }}>
-              <Cell label="Payment method" value={p.paymentMethod || "—"} />
+            <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+              <Cell label="Date" value={formatDate(p.date)} />
+              <Cell label="Method" value={p.paymentMethod || "—"} />
               <Cell label="Received by" value={collector} right />
             </div>
           </div>
 
-          <div style={{ margin: "0 20px", padding: "9px 0 12px", borderTop: "1px solid #e2e8f0" }}>
-            <Amount label={`Due for ${p.month}`} value={formatCurrency(p.dueAmount)} />
-            <Amount label="Received" value={formatCurrency(p.receivedAmount)} color="#047857" strong />
-            <Amount label="Pending" value={formatCurrency(p.pendingAmount)} color={Number(p.pendingAmount) > 0 ? "#be123c" : INK} strong />
-            {p.notes && <div style={{ paddingTop: 6, fontSize: 13, lineHeight: "19px", color: "#475569" }}>Note: {p.notes}</div>}
+          {/* This month */}
+          <div style={{ margin: "0 16px", padding: "10px 0 12px", borderTop: "1px solid #e2e8f0" }}>
+            <div style={{ display: "flex", gap: 6 }}>
+              <MonthBox label={`Due (${String(p.month || "").slice(0, 3)})`} value={formatCurrency(p.dueAmount)} />
+              <MonthBox label="Received" value={formatCurrency(p.receivedAmount)} color="#047857" bg="#ecfdf5" />
+              <MonthBox
+                label="Pending"
+                value={formatCurrency(p.pendingAmount)}
+                color={Number(p.pendingAmount) > 0 ? "#be123c" : INK}
+                bg={Number(p.pendingAmount) > 0 ? "#fff1f2" : "#f8fafc"}
+              />
+            </div>
+            {p.notes && <div style={{ paddingTop: 7, fontSize: 12, lineHeight: "17px", color: "#475569" }}>Note: {p.notes}</div>}
           </div>
 
           <TearLine />
 
           {/* Where the member stands overall */}
-          <div style={{ padding: "10px 20px 20px" }}>
+          <div style={{ padding: "8px 14px 12px" }}>
             {account ? (
-              <>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", lineHeight: "22px" }}>
-                  <span style={{ fontSize: 15, fontWeight: 700 }}>Member account</span>
-                  <span style={{ fontSize: 12, color: MUTED }}>Up to {formatDate(new Date())}</span>
-                </div>
+              (() => {
+                const total = account.totalRecv + account.totalPend;
+                const paidPct = total > 0 ? Math.min(100, Math.round((account.totalRecv / total) * 100)) : 100;
+                return (
+                  <div style={{ borderRadius: 14, padding: "12px 14px", color: INK, background: "#ffffff", border: "2px dotted #6ee7b7" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: 14, lineHeight: "19px", fontWeight: 700 }}>Member account</div>
+                        <div style={{ fontSize: 11, lineHeight: "15px", color: MUTED }}>Till {accountMonth}</div>
+                      </div>
+                      <span style={{ borderRadius: 999, padding: "2px 10px", fontSize: 11, lineHeight: "18px", fontWeight: 700, background: clear ? "#d1fae5" : "#ffe4e6", color: clear ? "#065f46" : "#9f1239", flexShrink: 0 }}>
+                        {clear ? "All clear" : "Pending"}
+                      </span>
+                    </div>
 
-                {recent.length > 0 && (
-                  <div style={{ display: "flex", gap: 5, marginTop: 10 }}>
-                    {recent.map(({ key, received, state: st }) => {
-                      const c = { full: ["#d1fae5", "#065f46"], part: ["#fef3c7", "#92400e"], none: ["#f1f5f9", "#64748b"] }[st];
-                      return (
-                        <div key={key} style={{ flex: 1, textAlign: "center", background: c[0], color: c[1], borderRadius: 8, padding: "6px 0" }}>
-                          <div style={{ fontSize: 11, lineHeight: "15px" }}>{MONTH_NAMES[Number(key.slice(5)) - 1].slice(0, 3)}</div>
-                          <div style={{ fontSize: 13, lineHeight: "18px", fontWeight: 700 }}>{received.toLocaleString("en-PK")}</div>
-                        </div>
-                      );
-                    })}
+                    <div style={{ display: "flex", marginTop: 10 }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 11, lineHeight: "15px", color: MUTED }}>Total received</div>
+                        <div style={{ fontSize: 19, lineHeight: "25px", fontWeight: 800, color: "#047857" }}>{formatCurrency(account.totalRecv)}</div>
+                      </div>
+                      <div style={{ width: 1, background: "#e2e8f0", margin: "2px 12px" }} />
+                      <div style={{ flex: 1, minWidth: 0, textAlign: "right" }}>
+                        <div style={{ fontSize: 11, lineHeight: "15px", color: MUTED }}>Total pending</div>
+                        <div style={{ fontSize: 19, lineHeight: "25px", fontWeight: 800, color: clear ? INK : "#be123c" }}>{formatCurrency(account.totalPend)}</div>
+                      </div>
+                    </div>
+
+                    <div style={{ marginTop: 10, height: 6, borderRadius: 3, background: "#e2e8f0", overflow: "hidden" }}>
+                      <div style={{ width: `${paidPct}%`, height: 6, borderRadius: 3, background: "#10b981" }} />
+                    </div>
+                    <div style={{ marginTop: 4, fontSize: 11, lineHeight: "15px", color: MUTED }}>{paidPct}% of dues paid</div>
                   </div>
-                )}
-
-                <div style={{ marginTop: 10 }}>
-                  <Amount label="Total received" value={formatCurrency(account.totalRecv)} color="#047857" strong />
-                  <Amount label="Total pending" value={formatCurrency(account.totalPend)} color={clear ? INK : "#be123c"} strong />
-                </div>
-
-                <div style={{ marginTop: 10, borderRadius: 10, padding: "11px 14px", background: clear ? "#047857" : "#be123c", color: "#ffffff", display: "flex", justifyContent: "space-between", gap: 12, fontSize: 14, lineHeight: "20px" }}>
-                  <span>Overall status</span>
-                  <span style={{ fontWeight: 700 }}>{clear ? "All clear" : "Pending"}</span>
-                </div>
-              </>
+                );
+              })()
             ) : (
               <div style={{ fontSize: 13, lineHeight: "20px", color: MUTED, padding: "8px 0" }}>
                 {loading ? "Loading totals…" : "Totals are not available right now."}
               </div>
             )}
 
-            <div style={{ marginTop: 16, textAlign: "center", fontSize: 13, lineHeight: "19px", color: "#334155" }}>{info.footer}</div>
-            <div style={{ textAlign: "center", fontSize: 11, lineHeight: "17px", color: MUTED }}>Computer-generated receipt, no signature needed</div>
+            <div style={{ marginTop: 10, textAlign: "center", fontSize: 12, lineHeight: "17px", color: "#334155" }}>{info.footer}</div>
+            <div style={{ textAlign: "center", fontSize: 10, lineHeight: "14px", color: MUTED }}>Computer-generated receipt, no signature needed</div>
           </div>
         </div>
       </div>

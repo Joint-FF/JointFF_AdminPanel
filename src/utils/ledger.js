@@ -24,12 +24,15 @@ export function monthIndexFromName(name) {
 }
 
 // The month a payment is for. The Month column wins over the date when they
-// disagree (e.g. July's dues paid on 1 August); the year is the one that puts
-// that month closest to the payment date.
+// disagree (e.g. July's dues paid on 1 August). Since 12 Dec 2026 the app saves the
+// year with the month ("April 2026"); for older rows ("April") the year is the one
+// that puts that month closest to the payment date.
 export function paymentMonthKey(p) {
   const dateKey = monthKeyFromDate(p.date);
   const idx = monthIndexFromName(p.month);
   if (idx < 0) return dateKey;
+  const savedYear = String(p.month || "").match(/\b(19|20)\d{2}\b/);
+  if (savedYear) return `${savedYear[0]}-${String(idx + 1).padStart(2, "0")}`;
   if (!dateKey) {
     const y = new Date().getFullYear();
     return `${y}-${String(idx + 1).padStart(2, "0")}`;

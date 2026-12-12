@@ -19,8 +19,10 @@ import {
   FiPlus,
   FiChevronRight,
 } from "react-icons/fi";
-import html2canvas from "html2canvas";
-import { jsPDF } from "jspdf";
+import { deliverFile, downloadBlob } from "../utils/exportFile";
+import { captureCard, canvasToBlob } from "../utils/captureCard";
+import ReportExportCard, { EXPORT_CARD_WIDTH } from "../components/ReportExportCard";
+import { buildReportPdf } from "../utils/reportPdf";
 import api from "../api/api";
 import { formatCurrency, formatDate } from "../utils/format";
 import ConfirmDialog from "../components/ConfirmDialog";
@@ -33,6 +35,9 @@ import {
   shiftMonth,
   memberDueRows,
 } from "../utils/dues";
+
+// Space around the exported report image, the same as the phone app.
+const EXPORT_MARGIN = 48;
 
 function monthLabel(key) {
   if (!key) return "";
@@ -119,6 +124,7 @@ export default function Reports() {
   const [deletePaymentTarget, setDeletePaymentTarget] = useState(null);
   const [memberDetail, setMemberDetail] = useState(null);
   const cardRef = useRef(null);
+  const exportCardRef = useRef(null);
   const scrollRef = useRef(null);
 
   useEffect(() => {
@@ -338,58 +344,37 @@ export default function Reports() {
       .sort((a, b) => new Date(b.date) - new Date(a.date));
   }, [memberDetail, payments]);
 
-  const captureTable = async () => {
-    const card = cardRef.current;
-    const scroll = scrollRef.current;
-    if (!card || !scroll) throw new Error("Table not ready");
-    const prevMax = scroll.style.maxHeight;
-    const prevOverflow = scroll.style.overflow;
-    scroll.style.maxHeight = "none";
-    scroll.style.overflow = "visible";
-    await new Promise((r) => requestAnimationFrame(() => r()));
-    try {
-      const canvas = await html2canvas(card, {
-        scale: 3,
-        backgroundColor: "#ffffff",
-        useCORS: true,
-        logging: false,
-        windowWidth: card.scrollWidth,
-        windowHeight: card.scrollHeight,
-      });
-      return canvas;
-    } finally {
-      scroll.style.maxHeight = prevMax;
-      scroll.style.overflow = prevOverflow;
-    }
+  // Image and Share use the same off-screen export card as the phone app (readable
+  // layout, transparent margin), not a screenshot of the screen table.
+  const captureImage = async () => {
+    const el = exportCardRef.current;
+    if (!el) throw new Error("Export not ready");
+    return captureCard(el, { windowWidth: EXPORT_CARD_WIDTH + EXPORT_MARGIN * 2, backgroundColor: null });
   };
 
   const filename = (ext) => `payment-records-${reportMonth}.${ext}`;
+  const shareTitle = `Payment Records — ${monthLabel(reportMonth)}`;
 
-  const downloadBlob = (blob, name) => {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  };
+  // Which rows the report covers, shown in its header.
+  const exportScope = [
+    {
+      all: "All members",
+      pending: "Pending only",
+      recovery: "Recovery only",
+      received: "Paid this month",
+      cleared: "Fully cleared",
+    }[recordFilter] || "All members",
+    joinYear !== "all" ? `Joined ${joinYear}` : "",
+    range.from || range.to ? `${range.from || "…"} to ${range.to || "…"}` : "",
+    q.trim() ? `Search "${q.trim()}"` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   const exportImage = async () => {
     setBusy("image");
     try {
-      const canvas = await captureTable();
-      await new Promise((resolve) =>
-        canvas.toBlob(
-          (blob) => {
-            if (blob) downloadBlob(blob, filename("png"));
-            resolve();
-          },
-          "image/png",
-          1
-        )
-      );
+      downloadBlob(await canvasToBlob(await captureImage(), "image/png"), filename("png"));
     } catch (err) {
       console.error(err);
       alert("Failed to export image: " + err.message);
@@ -398,30 +383,17 @@ export default function Reports() {
     }
   };
 
+  // PDF: a real table (text, not a picture), sharp at any zoom. See utils/reportPdf.js.
   const exportPdf = async () => {
     setBusy("pdf");
     try {
-      const canvas = await captureTable();
-      const imgData = canvas.toDataURL("image/jpeg", 0.95);
-      const ratio = canvas.width / canvas.height;
-      const pdf = new jsPDF({
-        orientation: ratio >= 1 ? "landscape" : "portrait",
-        unit: "pt",
-        format: "a4",
-        compress: true,
+      const pdf = buildReportPdf({
+        rows: filteredSummary,
+        totals: summaryTotals,
+        monthLabel: monthLabel(reportMonth),
+        generatedAt: new Date().toLocaleString(),
+        scope: exportScope,
       });
-      const pageW = pdf.internal.pageSize.getWidth();
-      const pageH = pdf.internal.pageSize.getHeight();
-      const margin = 24;
-      let imgW = pageW - margin * 2;
-      let imgH = imgW / ratio;
-      if (imgH > pageH - margin * 2) {
-        imgH = pageH - margin * 2;
-        imgW = imgH * ratio;
-      }
-      const x = (pageW - imgW) / 2;
-      const y = (pageH - imgH) / 2;
-      pdf.addImage(imgData, "JPEG", x, y, imgW, imgH, undefined, "FAST");
       pdf.save(filename("pdf"));
     } catch (err) {
       console.error(err);
@@ -431,28 +403,12 @@ export default function Reports() {
     }
   };
 
+  // Share the image where the browser can; otherwise it downloads.
   const shareNative = async () => {
     setBusy("share");
     try {
-      const canvas = await captureTable();
-      const blob = await new Promise((r) => canvas.toBlob(r, "image/png", 1));
-      if (!blob) throw new Error("Capture failed");
-      const file = new File([blob], filename("png"), { type: "image/png" });
-      const shareData = {
-        title: `Payment Records — ${monthLabel(reportMonth)}`,
-        text: `Payment Records for ${monthLabel(reportMonth)}`,
-        files: [file],
-      };
-      if (
-        typeof navigator !== "undefined" &&
-        navigator.canShare &&
-        navigator.canShare(shareData) &&
-        navigator.share
-      ) {
-        await navigator.share(shareData);
-      } else {
-        downloadBlob(blob, filename("png"));
-      }
+      const blob = await canvasToBlob(await captureImage(), "image/png");
+      await deliverFile(blob, filename("png"), { mime: "image/png", title: shareTitle });
     } catch (err) {
       if (err && err.name !== "AbortError") {
         console.error(err);
@@ -841,6 +797,33 @@ export default function Reports() {
 
       {tab === "summary" && (
         <>
+        {/* Off-screen card for the Image and Share export, as in the phone app. Never shown. */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            left: 0,
+            top: 0,
+            width: EXPORT_CARD_WIDTH + EXPORT_MARGIN * 2,
+            height: 0,
+            overflow: "hidden",
+            pointerEvents: "none",
+            zIndex: -1,
+          }}
+        >
+          {/* A transparent margin on all four sides, with the report as a rounded card inside it. */}
+          <div ref={exportCardRef} style={{ padding: EXPORT_MARGIN, background: "transparent" }}>
+            <div style={{ borderRadius: 14, overflow: "hidden", border: "1px solid #e2e8f0" }}>
+              <ReportExportCard
+                rows={filteredSummary}
+                totals={summaryTotals}
+                monthLabel={monthLabel(reportMonth)}
+                generatedAt={new Date().toLocaleString()}
+                scope={exportScope}
+              />
+            </div>
+          </div>
+        </div>
         <div
           ref={cardRef}
           className="rounded-lg border border-gray-100 bg-white shadow-card overflow-hidden"

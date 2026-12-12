@@ -19,3 +19,13 @@ export async function captureCard(el, options = {}) {
     fix.remove();
   }
 }
+
+// Canvas to a file Blob. Uses toDataURL: on the phone's WebView canvas.toBlob takes
+// several seconds (13 s for a receipt), toDataURL well under one.
+export function canvasToBlob(canvas, type = "image/png", quality) {
+  const url = canvas.toDataURL(type, quality);
+  const bin = atob(url.slice(url.indexOf(",") + 1));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type });
+}

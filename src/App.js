@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { initTheme } from "./utils/theme";
 import Login from "./pages/Login";
@@ -17,13 +17,19 @@ import Settings from "./pages/Settings";
 import NotFound from "./pages/NotFound";
 import Layout from "./components/Layout";
 import ProtectedRoute from "./components/ProtectedRoute";
+import AppSplash from "./components/AppSplash";
 
 export default function App() {
   useEffect(() => {
     initTheme();
   }, []);
+  // Phone app: the animated splash, once per launch.
+  const [splash, setSplash] = useState(isNative);
+  const endSplash = useCallback(() => setSplash(false), []);
 
   return (
+    <>
+    {splash && <AppSplash onDone={endSplash} />}
     <Routes>
       <Route path="/login" element={<Login />} />
 
@@ -50,5 +56,6 @@ export default function App() {
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
+    </>
   );
 }

@@ -44,7 +44,7 @@ const defaultSettings = {
   defaults: {
     monthlyPresets: [500, 300],
     familyGroups: ["Group A", "Group B", "Group C"],
-    paymentMethods: ["Cash", "Bank Transfer", "UPI", "Cheque"],
+    paymentMethods: ["Cash", "Easypaisa", "JazzCash", "Bank Transfer", "Cheque"],
   },
   receipt: {
     prefix: "RCP-",

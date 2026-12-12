@@ -1,151 +1,140 @@
 import React from "react";
 import { formatCurrency } from "../utils/format";
 
-// The card that is saved and shared as an image. It is a separate layout from the
-// on-screen table: fewer columns, larger text, and a fixed width, so it reads well on
-// a phone after it is shared or scaled down. All styles are inline so the capture does
-// not depend on the page's CSS.
+// The card that is saved and shared as the report image. It is a separate layout from
+// the on-screen table: every column of the report, a fixed width and large text, so it
+// stays readable when shared (it is captured at 3x, about 3500 px wide). All styles are
+// inline so the capture does not depend on the page's CSS.
 
-export const EXPORT_CARD_WIDTH = 760;
+export const EXPORT_CARD_WIDTH = 1180;
 
-const COLS = {
-  sr: 30,
-  member: 262,
-  monthly: 82,
-  received: 84,
-  pending: 84,
-  totalPend: 110,
-  status: 68,
-};
+// Column widths add up to EXPORT_CARD_WIDTH.
+export const REPORT_COLUMNS = [
+  { key: "sr", label: "#", width: 44, align: "center" },
+  { key: "member", label: "Member", width: 292, align: "left" },
+  { key: "monthly", label: "Monthly", width: 92, align: "right" },
+  { key: "received", label: "Received", width: 100, align: "right" },
+  { key: "pending", label: "Pending", width: 96, align: "right" },
+  { key: "recovery", label: "Recovery", width: 98, align: "right" },
+  { key: "advance", label: "Advance", width: 96, align: "right" },
+  { key: "totalRecv", label: "Total received", width: 128, align: "right" },
+  { key: "totalPend", label: "Total pending", width: 126, align: "right" },
+  { key: "status", label: "Status", width: 108, align: "center" },
+];
 
 const font = "Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
-const num = (v) => Number(v || 0).toLocaleString("en-PK");
+export const num = (v) => Number(v || 0).toLocaleString("en-PK");
 
-const STATUS_COLOR = {
-  Paid: "#047857",
-  Pending: "#be123c",
-  Recovery: "#b45309",
-  Advance: "#4338ca",
+export const STATUS_COLORS = {
+  Paid: { fg: "#047857", bg: "#d1fae5" },
+  Pending: { fg: "#be123c", bg: "#ffe4e6" },
+  Recovery: { fg: "#b45309", bg: "#fef3c7" },
+  Advance: { fg: "#4338ca", bg: "#e0e7ff" },
 };
 
-function initials(name) {
-  return String(name || "")
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((x) => x[0].toUpperCase())
-    .join("") || "?";
-}
+// How a number cell is coloured: owed amounts red, extra money amber/indigo, zero grey.
+export const amountColor = (key, v) => {
+  if (!Number(v)) return "#94a3b8";
+  if (key === "pending" || key === "totalPend") return "#be123c";
+  if (key === "recovery") return "#b45309";
+  if (key === "advance") return "#4338ca";
+  if (key === "received" || key === "totalRecv") return "#047857";
+  return "#0f172a";
+};
 
-export default function ReportExportCard({ rows, totals, monthLabel, generatedAt }) {
-  const cell = {
-    padding: "11px 8px",
-    verticalAlign: "middle",
-    fontSize: 16,
-    color: "#0f172a",
+export default function ReportExportCard({ rows, totals, monthLabel, generatedAt, scope }) {
+  const head = {
+    padding: "12px 10px",
+    fontSize: 13,
+    fontWeight: 700,
+    letterSpacing: "0.04em",
+    textTransform: "uppercase",
+    color: "#334155",
+    background: "#e2e8f0",
     whiteSpace: "nowrap",
   };
-  const head = {
-    padding: "10px 8px",
-    fontSize: 12,
-    fontWeight: 700,
-    letterSpacing: "0.06em",
-    textTransform: "uppercase",
-    color: "#475569",
-    background: "#f1f5f9",
+  const cell = {
+    padding: "12px 10px",
+    verticalAlign: "middle",
+    fontSize: 17,
+    color: "#0f172a",
     whiteSpace: "nowrap",
   };
 
   return (
-    <div
-      style={{
-        width: EXPORT_CARD_WIDTH,
-        background: "#ffffff",
-        fontFamily: font,
-        color: "#0f172a",
-        boxSizing: "border-box",
-      }}
-    >
+    <div style={{ width: EXPORT_CARD_WIDTH, background: "#ffffff", fontFamily: font, color: "#0f172a", boxSizing: "border-box" }}>
       {/* Title band */}
-      <div
-        style={{
-          background: "linear-gradient(90deg, #0f172a, #1e293b)",
-          color: "#ffffff",
-          padding: "22px 24px",
-        }}
-      >
-        <div style={{ fontSize: 13, letterSpacing: "0.16em", textTransform: "uppercase", color: "#94a3b8", fontWeight: 600 }}>
-          Payment records
+      <div style={{ background: "linear-gradient(90deg, #064e3b, #047857)", color: "#ffffff", padding: "24px 28px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
+          <div>
+            <div style={{ fontSize: 14, letterSpacing: "0.16em", textTransform: "uppercase", color: "#a7f3d0", fontWeight: 700 }}>
+              Joint Family Fund · Payment records
+            </div>
+            <div style={{ fontSize: 32, fontWeight: 800, marginTop: 4 }}>{monthLabel}</div>
+          </div>
+          <div style={{ fontSize: 14, color: "#d1fae5", textAlign: "right" }}>
+            <div>{scope}</div>
+            <div>{generatedAt}</div>
+          </div>
         </div>
-        <div style={{ fontSize: 26, fontWeight: 700, marginTop: 4 }}>{monthLabel}</div>
-        <div style={{ display: "flex", gap: 28, marginTop: 16 }}>
+        <div style={{ display: "flex", gap: 36, marginTop: 18 }}>
           <Stat label="Members" value={String(rows.length)} color="#ffffff" />
-          <Stat label="Collected" value={formatCurrency(totals.received)} color="#fcd34d" />
-          <Stat label="Outstanding" value={formatCurrency(totals.totalPend)} color="#fda4af" />
+          <Stat label="Due this month" value={formatCurrency(totals.monthly)} color="#ffffff" />
+          <Stat label="Received this month" value={formatCurrency(totals.received)} color="#fde68a" />
+          <Stat label="Total received" value={formatCurrency(totals.totalRecv)} color="#bbf7d0" />
+          <Stat label="Total pending" value={formatCurrency(totals.totalPend)} color="#fecdd3" />
         </div>
       </div>
 
       {/* Table */}
       <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
         <colgroup>
-          <col style={{ width: COLS.sr }} />
-          <col style={{ width: COLS.member }} />
-          <col style={{ width: COLS.monthly }} />
-          <col style={{ width: COLS.received }} />
-          <col style={{ width: COLS.pending }} />
-          <col style={{ width: COLS.totalPend }} />
-          <col style={{ width: COLS.status }} />
+          {REPORT_COLUMNS.map((c) => (
+            <col key={c.key} style={{ width: c.width }} />
+          ))}
         </colgroup>
         <thead>
           <tr>
-            <th style={{ ...head, textAlign: "center" }}>#</th>
-            <th style={{ ...head, textAlign: "left" }}>Member</th>
-            <th style={{ ...head, textAlign: "right" }}>Monthly</th>
-            <th style={{ ...head, textAlign: "right" }}>Received</th>
-            <th style={{ ...head, textAlign: "right" }}>Pending</th>
-            <th style={{ ...head, textAlign: "right" }}>Total due</th>
-            <th style={{ ...head, textAlign: "center" }}>Status</th>
+            {REPORT_COLUMNS.map((c) => (
+              <th key={c.key} style={{ ...head, textAlign: c.align }}>
+                {c.label}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={r.memberId || i} style={{ background: i % 2 ? "#f8fafc" : "#ffffff", borderBottom: "1px solid #e2e8f0" }}>
-              <td style={{ ...cell, textAlign: "center", color: "#64748b", fontWeight: 600, fontSize: 14 }}>{r.sr}</td>
+              <td style={{ ...cell, textAlign: "center", color: "#64748b", fontWeight: 600, fontSize: 15 }}>{i + 1}</td>
               <td style={{ ...cell, textAlign: "left" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  <div
-                    style={{
-                      width: 34,
-                      height: 34,
-                      borderRadius: "50%",
-                      background: "#e2e8f0",
-                      color: "#334155",
-                      fontSize: 13,
-                      fontWeight: 700,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      flexShrink: 0,
-                    }}
-                  >
-                    {initials(r.name)}
-                  </div>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.25 }}>{r.name}</div>
-                    <div style={{ fontSize: 12, color: "#64748b", lineHeight: 1.3 }}>{r.memberId}</div>
-                  </div>
-                </div>
+                <div style={{ fontSize: 17, fontWeight: 700, lineHeight: 1.25, overflow: "hidden", textOverflow: "ellipsis" }}>{r.name}</div>
+                <div style={{ fontSize: 13, color: "#64748b", lineHeight: 1.3 }}>{r.memberId}</div>
               </td>
-              <td style={{ ...cell, textAlign: "right" }}>{num(r.monthly)}</td>
-              <td style={{ ...cell, textAlign: "right", fontWeight: 600 }}>{num(r.received)}</td>
-              <td style={{ ...cell, textAlign: "right", fontWeight: 700, color: r.pending > 0 ? "#be123c" : "#94a3b8" }}>
-                {num(r.pending)}
-              </td>
-              <td style={{ ...cell, textAlign: "right", fontWeight: 700, color: r.totalPend > 0 ? "#be123c" : "#94a3b8" }}>
-                {num(r.totalPend)}
-              </td>
+              {REPORT_COLUMNS.slice(2, -1).map((c) => (
+                <td
+                  key={c.key}
+                  style={{
+                    ...cell,
+                    textAlign: "right",
+                    fontWeight: c.key === "monthly" ? 500 : 700,
+                    color: c.key === "monthly" ? "#0f172a" : amountColor(c.key, r[c.key]),
+                  }}
+                >
+                  {num(r[c.key])}
+                </td>
+              ))}
               <td style={{ ...cell, textAlign: "center" }}>
-                <span style={{ fontSize: 12, fontWeight: 700, color: STATUS_COLOR[r.status] || "#4338ca" }}>
+                <span
+                  style={{
+                    display: "inline-block",
+                    padding: "4px 12px",
+                    borderRadius: 999,
+                    fontSize: 13,
+                    fontWeight: 700,
+                    color: (STATUS_COLORS[r.status] || STATUS_COLORS.Advance).fg,
+                    background: (STATUS_COLORS[r.status] || STATUS_COLORS.Advance).bg,
+                  }}
+                >
                   {r.status}
                 </span>
               </td>
@@ -153,14 +142,15 @@ export default function ReportExportCard({ rows, totals, monthLabel, generatedAt
           ))}
         </tbody>
         <tfoot>
-          <tr style={{ background: "#0f172a", color: "#ffffff" }}>
-            <td colSpan={2} style={{ padding: "14px 8px", fontSize: 13, fontWeight: 700, letterSpacing: "0.14em", textAlign: "center" }}>
+          <tr style={{ background: "#064e3b", color: "#ffffff" }}>
+            <td colSpan={2} style={{ padding: "15px 10px", fontSize: 15, fontWeight: 800, letterSpacing: "0.14em", textAlign: "center" }}>
               TOTAL
             </td>
-            <td style={{ padding: "14px 8px", fontSize: 16, fontWeight: 700, textAlign: "right" }}>{num(totals.monthly)}</td>
-            <td style={{ padding: "14px 8px", fontSize: 16, fontWeight: 700, textAlign: "right" }}>{num(totals.received)}</td>
-            <td style={{ padding: "14px 8px", fontSize: 16, fontWeight: 700, textAlign: "right" }}>{num(totals.pending)}</td>
-            <td style={{ padding: "14px 8px", fontSize: 16, fontWeight: 700, textAlign: "right" }}>{num(totals.totalPend)}</td>
+            {REPORT_COLUMNS.slice(2, -1).map((c) => (
+              <td key={c.key} style={{ padding: "15px 10px", fontSize: 17, fontWeight: 800, textAlign: "right", whiteSpace: "nowrap" }}>
+                {num(totals[c.key])}
+              </td>
+            ))}
             <td />
           </tr>
         </tfoot>
@@ -171,14 +161,13 @@ export default function ReportExportCard({ rows, totals, monthLabel, generatedAt
         style={{
           display: "flex",
           justifyContent: "space-between",
-          alignItems: "center",
-          padding: "12px 24px",
-          fontSize: 12,
+          padding: "12px 28px",
+          fontSize: 13,
           color: "#64748b",
           borderTop: "1px solid #e2e8f0",
         }}
       >
-        <span>Figures in PKR · {generatedAt}</span>
+        <span>Figures in PKR · Pending = this month · Total = till {monthLabel}</span>
         <span>Generated for committee review</span>
       </div>
     </div>
@@ -188,10 +177,10 @@ export default function ReportExportCard({ rows, totals, monthLabel, generatedAt
 function Stat({ label, value, color }) {
   return (
     <div>
-      <div style={{ fontSize: 11, letterSpacing: "0.12em", textTransform: "uppercase", color: "#94a3b8", fontWeight: 600 }}>
+      <div style={{ fontSize: 12, letterSpacing: "0.1em", textTransform: "uppercase", color: "#a7f3d0", fontWeight: 700 }}>
         {label}
       </div>
-      <div style={{ fontSize: 18, fontWeight: 700, color, marginTop: 2 }}>{value}</div>
+      <div style={{ fontSize: 22, fontWeight: 800, color, marginTop: 2 }}>{value}</div>
     </div>
   );
 }

@@ -28,6 +28,7 @@ import {
 import { IoWalletOutline } from "react-icons/io5";
 import api from "../api/api";
 import { outstandingRows } from "../utils/dues";
+import { buildMemberLedger } from "../utils/ledger";
 import { isNative } from "../utils/native";
 import { formatCurrency, formatDate } from "../utils/format";
 
@@ -79,6 +80,60 @@ function inRange(dateStr, fromDays, toDays) {
   to.setDate(to.getDate() - toDays);
   to.setHours(0, 0, 0, 0);
   return d > from && d <= to;
+}
+
+// Month key ("YYYY-MM") of the day `days` ago; null means no limit.
+function monthKeyDaysAgo(days) {
+  if (days == null) return null;
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  return monthKey(d);
+}
+
+// A member's last ledger month up to `key` (months after it are advance payments).
+function lastLedgerKey(scheduledMonths, key) {
+  let last = null;
+  for (const k of scheduledMonths) {
+    if (k > key) break;
+    last = k;
+  }
+  return last;
+}
+
+// What members still owe today for the months from `fromKey` up to (not
+// including) `toKey`; null means no limit. Payments clear the oldest dues
+// first (as in the Sheet's monthly tabs), so what a member owes today is made
+// up of their most recent shortfalls. Over all months this is the same total
+// as the "owing" figure and Reports' "Pending dues".
+function unpaidFromMonths(ledgers, fromKey, toKey) {
+  const todayKey = monthKey(new Date());
+  return ledgers.reduce((sum, { scheduledMonths, ledger }) => {
+    const endKey = lastLedgerKey(scheduledMonths, todayKey);
+    if (!endKey) return sum;
+    let owed = ledger[endKey].i;
+    let part = 0;
+    for (let j = scheduledMonths.indexOf(endKey); j >= 0 && owed > 0; j--) {
+      const k = scheduledMonths[j];
+      if (fromKey && k < fromKey) break;
+      const share = Math.min(owed, ledger[k].e);
+      owed -= share;
+      if (!toKey || k < toKey) part += share;
+    }
+    return sum + part;
+  }, 0);
+}
+
+// What fell due for the months from `fromKey` up to today, missed months included.
+function dueForMonths(ledgers, fromKey) {
+  const todayKey = monthKey(new Date());
+  return ledgers.reduce(
+    (sum, { scheduledMonths, ledger }) =>
+      sum +
+      scheduledMonths
+        .filter((k) => k <= todayKey && (!fromKey || k >= fromKey))
+        .reduce((s, k) => s + ledger[k].c, 0),
+    0
+  );
 }
 
 function buildMonthlyBuckets(months = 6) {
@@ -403,7 +458,7 @@ const HIDDEN_AMOUNT = (
     <span className="sr-only">Amount hidden</span>
   </>
 );
-const HIDE_BALANCE_KEY = "dashboard:hide-balance"; // phone app: the eye button's last choice
+const HIDE_BALANCE_KEY = "dashboard:hide-balance"; // the eye button's last choice
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
 function readCache() {
@@ -514,24 +569,33 @@ export default function Dashboard() {
     return { payments: fp, expenses: fe };
   }, [payments, expenses, periodDays]);
 
+  // Each member's month-by-month balance, as in Reports and the Sheet's monthly tabs.
+  const memberLedgers = useMemo(
+    () => members.map((m) => buildMemberLedger(m, payments)),
+    [members, payments]
+  );
+
   const totals = useMemo(() => {
     const sumR = (arr) =>
       arr.reduce((s, p) => s + Number(p.receivedAmount || 0), 0);
-    const sumP = (arr) =>
-      arr.reduce((s, p) => s + Number(p.pendingAmount || 0), 0);
     const sumE = (arr) => arr.reduce((s, e) => s + Number(e.amount || 0), 0);
-    const sumD = (arr) =>
-      arr.reduce((s, p) => s + Number(p.dueAmount || 0), 0);
+
+    // Pending and due come from the ledger, by the month the dues are for:
+    // a receipt's own Pending column goes stale once the member catches up,
+    // and months with no receipt would be missed.
+    const fromKey = monthKeyDaysAgo(periodDays);
+    const prevFromKey = monthKeyDaysAgo(periodDays == null ? null : periodDays * 2);
 
     const cur = {
       received: sumR(filtered.payments),
-      pending: sumP(filtered.payments),
+      pending: unpaidFromMonths(memberLedgers, fromKey, null),
       expense: sumE(filtered.expenses),
-      due: sumD(filtered.payments),
+      due: dueForMonths(memberLedgers, fromKey),
     };
     cur.balance = cur.received - cur.expense;
-    cur.collectionRate =
-      cur.due > 0 ? (cur.received / cur.due) * 100 : cur.received > 0 ? 100 : 0;
+    // Share of these months' dues paid so far, catch-up payments included.
+    cur.paid = Math.max(cur.due - cur.pending, 0);
+    cur.collectionRate = cur.due > 0 ? (cur.paid / cur.due) * 100 : 100;
 
     const hasPrev = periodDays != null;
     const pct = (a, b) =>
@@ -541,7 +605,10 @@ export default function Dashboard() {
       ...cur,
       delta: {
         received: pct(cur.received, sumR(previous.payments)),
-        pending: pct(cur.pending, sumP(previous.payments)),
+        pending: pct(
+          cur.pending,
+          unpaidFromMonths(memberLedgers, prevFromKey, fromKey)
+        ),
         expense: pct(cur.expense, sumE(previous.expenses)),
         balance: pct(
           cur.balance,
@@ -549,7 +616,7 @@ export default function Dashboard() {
         ),
       },
     };
-  }, [filtered, previous, periodDays]);
+  }, [filtered, previous, periodDays, memberLedgers]);
 
   const monthly = useMemo(() => {
     const buckets = buildMonthlyBuckets(6);
@@ -636,11 +703,19 @@ export default function Dashboard() {
     const buckets = buildMonthlyBuckets(6);
     const inc = Object.fromEntries(buckets.map((b) => [b.key, 0]));
     const exp = Object.fromEntries(buckets.map((b) => [b.key, 0]));
-    const pen = Object.fromEntries(buckets.map((b) => [b.key, 0]));
+    // Total owed at the end of each month.
+    const pen = Object.fromEntries(
+      buckets.map((b) => [
+        b.key,
+        memberLedgers.reduce((s, { scheduledMonths, ledger }) => {
+          const k = lastLedgerKey(scheduledMonths, b.key);
+          return s + (k ? ledger[k].i : 0);
+        }, 0),
+      ])
+    );
     payments.forEach((p) => {
       const k = monthKey(p.date);
       if (k in inc) inc[k] += Number(p.receivedAmount || 0);
-      if (k in pen) pen[k] += Number(p.pendingAmount || 0);
     });
     expenses.forEach((e) => {
       const k = monthKey(e.date);
@@ -665,7 +740,7 @@ export default function Dashboard() {
       members: memberCum,
       balance: buckets.map((b) => inc[b.key] - exp[b.key]),
     };
-  }, [payments, expenses, members]);
+  }, [payments, expenses, members, memberLedgers]);
 
   const insights = useMemo(() => {
     const out = [];
@@ -1064,6 +1139,28 @@ export default function Dashboard() {
                   </span>
                 )}
               </p>
+              {/* Money in the fund now, as in the phone app, with the same eye button. */}
+              <div className="mt-3 flex items-center gap-3">
+                <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-amber-200">
+                  <IoWalletOutline size={14} /> Balance
+                </span>
+                {loading ? (
+                  <Skeleton className="h-8 w-40" />
+                ) : (
+                  <span className="text-[28px] font-extrabold leading-9 tracking-tight text-white">
+                    {hideBalance ? HIDDEN_AMOUNT : formatCurrency(fundBalance)}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={toggleBalance}
+                  className="flex h-9 w-9 items-center justify-center rounded-full text-amber-200 hover:bg-white/10"
+                  aria-label={hideBalance ? "Show balance" : "Hide balance"}
+                  title={hideBalance ? "Show balance" : "Hide balance"}
+                >
+                  {hideBalance ? <FiEyeOff size={18} /> : <FiEye size={18} />}
+                </button>
+              </div>
             </div>
             <div className="relative flex items-center gap-2 flex-wrap">
               <button
@@ -1209,7 +1306,7 @@ export default function Dashboard() {
         />
         <KpiCard
           title="Received"
-          value={native && hideBalance ? HIDDEN_AMOUNT : formatCurrency(totals.received)}
+          value={hideBalance ? HIDDEN_AMOUNT : formatCurrency(totals.received)}
           loading={loading}
           icon={FiTrendingUp}
           color="brand"
@@ -1242,8 +1339,8 @@ export default function Dashboard() {
         {/* The app shows the balance at the top instead. */}
         {!native && (
           <KpiCard
-            title="Balance"
-            value={formatCurrency(totals.balance)}
+            title="Net for period"
+            value={hideBalance ? HIDDEN_AMOUNT : formatCurrency(totals.balance)}
             loading={loading}
             icon={FiDollarSign}
             color="purple"
@@ -1381,7 +1478,7 @@ export default function Dashboard() {
               <h2 className="text-base font-semibold text-gray-800">
                 Collection Health
               </h2>
-              <p className="text-xs text-gray-500">Received vs due</p>
+              <p className="text-xs text-gray-500">Paid vs due</p>
             </div>
             <FiTarget className="text-gray-400" />
           </div>
@@ -1404,15 +1501,15 @@ export default function Dashboard() {
                 </p>
               </div>
               <div>
-                <p className="text-xs text-gray-500">Received</p>
+                <p className="text-xs text-gray-500">Paid</p>
                 <p className="text-sm font-bold text-brand-700">
-                  {formatCurrency(totals.received)}
+                  {formatCurrency(totals.paid)}
                 </p>
               </div>
               <div>
                 <p className="text-xs text-gray-500">Unpaid in period</p>
                 <p className="text-sm font-bold text-amber-700">
-                  {formatCurrency(Math.max(0, totals.due - totals.received))}
+                  {formatCurrency(totals.pending)}
                 </p>
               </div>
             </div>
