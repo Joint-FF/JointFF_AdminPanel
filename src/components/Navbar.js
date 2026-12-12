@@ -52,8 +52,8 @@ export default function Navbar({ onMenuClick }) {
     day: "numeric",
     month: "long",
   });
-  const displayName = user?.name || user?.username || "JFF";
-  const initial = String(displayName).trim().charAt(0).toUpperCase() || "J";
+  // The header shows the fund's name, not the signed-in person's.
+  const displayName = "JFF";
   const [themeMode, setThemeMode] = useState(getStoredTheme);
   const [notes, setNotes] = useState([]);
   const [open, setOpen] = useState(false);
@@ -250,8 +250,8 @@ export default function Navbar({ onMenuClick }) {
 
           <div className="hidden sm:flex items-center gap-2.5 pl-1.5 pr-3 py-1.5 rounded-xl border border-slate-200/80 bg-white dark:bg-white/5 dark:border-white/10">
             <div className="relative">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-brand-500 to-ocean-600 text-white flex items-center justify-center text-sm font-bold shadow-sm">
-                {initial}
+              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-brand-500 to-ocean-600 text-white flex items-center justify-center text-[10px] font-bold tracking-tight shadow-sm">
+                JFF
               </div>
               <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-white" />
             </div>
