@@ -35,6 +35,12 @@ export function memberDueRows(members, payments, reportMonth) {
       keys.reduce((s, k) => s + (ledger[k] ? ledger[k][field] : 0), 0);
     const recovery = sumOf("f");
     const advance = sumOf("g");
+    // One month: that month's shortfall, as in the Sheet's monthly tab.
+    // Several months: shortfalls less what was caught up in the same period,
+    // so for all time it equals what is still owed.
+    const pending = wholePeriod
+      ? Math.max(sumOf("e") - recovery, 0)
+      : sumOf("e");
 
     // "Till date" figures are as of the last month in the period.
     const endKey =
@@ -43,11 +49,12 @@ export function memberDueRows(members, payments, reportMonth) {
     const end = endKey ? ledger[endKey] : null;
     const totalPend = end ? end.i : 0;
 
-    // Same order as the Sheet's Status column.
+    // Anyone who still owes money is Pending, even after catch-up payments.
+    // (The Sheet's Status column checks Advance and Recovery first.)
     let status = "Paid";
-    if (advance > 0) status = "Advance";
+    if (totalPend > 0) status = "Pending";
+    else if (advance > 0) status = "Advance";
     else if (recovery > 0) status = "Recovery";
-    else if (totalPend > 0) status = "Pending";
 
     return {
       sr: idx + 1,
@@ -56,7 +63,7 @@ export function memberDueRows(members, payments, reportMonth) {
       joiningDate: m.joiningDate,
       monthly: endKey ? rateFor(endKey) : 0, // nothing is due before joining
       received: sumOf("d"),
-      pending: sumOf("e"),
+      pending,
       recovery,
       advance,
       totalRecv: end ? end.h : 0,

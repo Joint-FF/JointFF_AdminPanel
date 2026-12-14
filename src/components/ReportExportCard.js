@@ -167,7 +167,7 @@ export default function ReportExportCard({ rows, totals, monthLabel, generatedAt
           borderTop: "1px solid #e2e8f0",
         }}
       >
-        <span>Figures in PKR · Pending = this month · Total = till {monthLabel}</span>
+        <span>Figures in PKR · Pending = for this period · Total = till {monthLabel}</span>
         <span>Generated for committee review</span>
       </div>
     </div>

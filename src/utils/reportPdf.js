@@ -149,7 +149,7 @@ export function buildReportPdf({ rows, totals, monthLabel, generatedAt, scope })
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(8);
     setColor("#64748b");
-    pdf.text(`Figures in PKR  ·  Pending = this month  ·  Total = till ${monthLabel}`, PAGE_MARGIN, pageH - 14);
+    pdf.text(`Figures in PKR  ·  Pending = for this period  ·  Total = till ${monthLabel}`, PAGE_MARGIN, pageH - 14);
     pdf.text(`Page ${p} of ${pages}`, pageW - PAGE_MARGIN, pageH - 14, { align: "right" });
   }
   return pdf;
